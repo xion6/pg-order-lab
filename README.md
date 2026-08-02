@@ -146,7 +146,7 @@ erDiagram
     products {
         bigint id PK
         text sku "生存行だけの部分一意"
-        integer price_cents "現在の価格"
+        integer price_cents "現在の価格。単位は円"
         timestamptz deleted_at "論理削除"
     }
     inventory {
@@ -158,14 +158,14 @@ erDiagram
         bigint id PK
         bigint user_id FK
         text status "pending/paid/shipped/cancelled"
-        bigint total_cents "明細から非正規化"
+        bigint total_cents "明細から非正規化。単位は円"
         integer version "楽観ロック"
     }
     order_items {
         bigint order_id PK "orders への外部キーでもある"
         integer line_no PK "注文内の明細番号"
         bigint product_id FK
-        integer unit_price_cents "注文時の価格をコピー"
+        integer unit_price_cents "注文時の価格をコピー。単位は円"
     }
     payments {
         bigint id PK

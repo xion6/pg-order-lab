@@ -8,7 +8,12 @@ PostgreSQLを入口に、データを中心としたシステム設計を身に�
 
 目的・全体像・各週で身につくこと（と身につかないこと）は
 [docs/curriculum.md](docs/curriculum.md) にまとめてある。
-用語で詰まったら [docs/glossary.md](docs/glossary.md)。
+
+| 困ったとき | 場所 |
+| --- | --- |
+| 用語が分からない | [docs/glossary.md](docs/glossary.md) |
+| 環境が動かない、ラボを片付けたい | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| 週の記録を残す | [docs/journal.md](docs/journal.md) |
 
 ## 準備
 
@@ -123,9 +128,72 @@ pnpm load                            # APIに同時注文を投げる
 
 ## なぜこのテーブル構造にしたか
 
-7テーブル（users / products / inventory / orders / order_items / payments /
-order_status_history）。判断の理由は [docs/decisions/0001-schema.md](docs/decisions/0001-schema.md)
-に書いた。要点だけ。
+```mermaid
+erDiagram
+    users ||--o{ orders : ""
+    orders ||--o{ order_items : ""
+    orders ||--o{ payments : ""
+    orders ||--o{ order_status_history : ""
+    products ||--o{ order_items : ""
+    products ||--|| inventory : ""
+
+    users {
+        bigint id PK
+        text email "生存行だけの部分一意"
+        timestamptz deleted_at "論理削除"
+    }
+    products {
+        bigint id PK
+        text sku "生存行だけの部分一意"
+        integer price_cents "現在の価格"
+        timestamptz deleted_at "論理削除"
+    }
+    inventory {
+        bigint product_id PK "products と1対1"
+        integer quantity "0以上をcheckで保証"
+        integer reserved "quantity以下"
+    }
+    orders {
+        bigint id PK
+        bigint user_id FK
+        text status "pending/paid/shipped/cancelled"
+        bigint total_cents "明細から非正規化"
+        integer version "楽観ロック"
+    }
+    order_items {
+        bigint order_id PK "orders への外部キーでもある"
+        integer line_no PK "注文内の明細番号"
+        bigint product_id FK
+        integer unit_price_cents "注文時の価格をコピー"
+    }
+    payments {
+        bigint id PK
+        bigint order_id FK
+        text idempotency_key "一意"
+        text status "有効な支払いは1注文1件"
+    }
+    order_status_history {
+        bigint id PK
+        bigint order_id FK
+        text from_status
+        text to_status
+    }
+```
+
+外部キーの削除時の挙動は、テーブルの性質で変えている。
+
+| 参照 | on delete | 理由 |
+| --- | --- | --- |
+| order_items → orders | cascade | 明細は注文に完全従属する。単体で意味を持たない |
+| order_status_history → orders | cascade | 同上 |
+| payments → orders | no action | 支払いは会計上の記録。注文を消しても残す必要がある |
+| orders → users | no action | 退会しても注文履歴は残す（だから users は論理削除） |
+| order_items → products | no action | 商品を消しても過去の明細は残す（だから products は論理削除） |
+
+この違いは週4で効いてくる。「1日ぶんの注文を消す」だけで、
+cascadeの2テーブルは自動で消えるが、payments は先に自分で消さないと親を消せない。
+
+判断の理由は [docs/decisions/0001-schema.md](docs/decisions/0001-schema.md) に書いた。要点だけ。
 
 | 判断 | 選んだもの | 理由 |
 | --- | --- | --- |

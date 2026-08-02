@@ -158,8 +158,12 @@ pnpm explain <file> --save <name>    # 実行計画のスナップショット
 pnpm bench <file> --label before     # 実行時間（docs/results/bench.csv に追記）
 ```
 
-週の終わりに、その週で分かったことを3行でREADMEに足す。
+週の終わりに、その週で分かったことを3行 [docs/journal.md](journal.md) に書く。
 「何をやったか」ではなく「何が分かって、何を判断できるようになったか」を書く。
+週の見出しは用意してあるので、埋めるだけでいい。
+
+環境で詰まったら [docs/troubleshooting.md](troubleshooting.md)。
+ラボの後片付けのコマンドもそこにまとめてある。
 
 ## 終えたときに身につくこと
 

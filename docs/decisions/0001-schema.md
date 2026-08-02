@@ -75,7 +75,8 @@ UUIDが有利なのは、複数の場所で採番したい場合、IDから件�
 ### 状態遷移を別テーブルに残す
 
 `orders.status` を上書きするだけだと、「いつ paid になったか」が残らない。
-`order_status_history` に遷移だけを型付きで残す。
+`order_status_history` に遷移だけを構造化された列で残し、状態値は `CHECK` 制約で
+`orders.status` と同じ4種類に限定する。
 
 全列の変更履歴をJSONBで持つ案（監査ログ方式）もあるが、
 

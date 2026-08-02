@@ -144,8 +144,10 @@ create unique index payments_order_active_key
 create table order_status_history (
   id          bigint      generated always as identity primary key,
   order_id    bigint      not null references orders (id) on delete cascade,
-  from_status text,
-  to_status   text        not null,
+  -- 初回記録では変更前の状態がないため、from_status の null は許可する。
+  from_status text        check (from_status in ('pending', 'paid', 'shipped', 'cancelled')),
+  to_status   text        not null
+                          check (to_status in ('pending', 'paid', 'shipped', 'cancelled')),
   reason      text,
   changed_at  timestamptz not null default now()
 );

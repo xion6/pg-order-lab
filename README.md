@@ -129,57 +129,30 @@ pnpm load                            # APIに同時注文を投げる
 
 ## なぜこのテーブル構造にしたか
 
-```mermaid
-erDiagram
-    users ||--o{ orders : ""
-    orders ||--o{ order_items : ""
-    orders ||--o{ payments : ""
-    orders ||--o{ order_status_history : ""
-    products ||--o{ order_items : ""
-    products ||--|| inventory : ""
+まず、テーブル同士のつながりだけを見る。矢印は親から子を指し、ラベルは
+「親1件に対して子が何件あるか」を表す。削除時の動作は図に混ぜず、直下の表で確認する。
 
-    users {
-        bigint id PK
-        text email "生存行だけの部分一意"
-        timestamptz deleted_at "論理削除"
-    }
-    products {
-        bigint id PK
-        text sku "生存行だけの部分一意"
-        integer price_cents "現在の価格。単位は円"
-        timestamptz deleted_at "論理削除"
-    }
-    inventory {
-        bigint product_id PK "products と1対1"
-        integer quantity "0以上をcheckで保証"
-        integer reserved "quantity以下"
-    }
-    orders {
-        bigint id PK
-        bigint user_id FK
-        text status "pending/paid/shipped/cancelled"
-        bigint total_cents "明細から非正規化。単位は円"
-        integer version "楽観ロック"
-    }
-    order_items {
-        bigint order_id PK "orders への外部キーでもある"
-        integer line_no PK "注文内の明細番号"
-        bigint product_id FK
-        integer unit_price_cents "注文時の価格をコピー。単位は円"
-    }
-    payments {
-        bigint id PK
-        bigint order_id FK
-        text idempotency_key "一意"
-        text status "有効な支払いは1注文1件"
-    }
-    order_status_history {
-        bigint id PK
-        bigint order_id FK
-        text from_status
-        text to_status
-    }
+```mermaid
+flowchart LR
+    users -->|1 : N| orders
+    products -->|1 : 1| inventory
+    products -->|1 : N| order_items
+    orders -->|1 : N| order_items
+    orders -->|1 : N| payments
+    orders -->|1 : N| order_status_history
 ```
+
+キーの詳細は次のとおり。
+
+| テーブル | 主キー | 外部キー |
+| --- | --- | --- |
+| users | `id` | — |
+| products | `id` | — |
+| inventory | `product_id` | `product_id` → `products.id` |
+| orders | `id` | `user_id` → `users.id` |
+| order_items | (`order_id`, `line_no`) | `order_id` → `orders.id`、`product_id` → `products.id` |
+| payments | `id` | `order_id` → `orders.id` |
+| order_status_history | `id` | `order_id` → `orders.id` |
 
 外部キーの削除時の挙動は、テーブルの性質で変えている。
 
@@ -211,135 +184,25 @@ cascadeの2テーブルは自動で消えるが、payments は先に自分で消
 `users_email_active_key` は `where deleted_at is null` 付きなので、
 退会したユーザーと同じメールアドレスで再登録できる。
 
-## なぜこのインデックスを付けたか
+## 実測した成果
 
-最初のスキーマには、制約のためのインデックスしか入れていない。
-遅いクエリを観察する題材を残すためで、性能用のインデックスは測ってから足す。
+主要な結果だけを抜き出す。測定条件や設計判断を含む詳細は、表のリンク先にある。
 
-| インデックス | 対象クエリ | サイズ |
+| テーマ | 結果 | 詳細 |
 | --- | --- | --- |
-| `orders (user_id, ordered_at desc, id desc)` | ユーザーの注文履歴（APIで最も多い） | 39MB |
-| `orders (ordered_at) where status = 'pending'` | 未処理注文の督促バッチ | 2.2MB |
-| `order_items (product_id)` | 外部キーの参照元。商品削除時の全件走査を防ぐ | 13MB |
-| `payments (order_id)` | 注文から支払いを引く | 19MB |
+| 注文履歴 | 複合インデックスで15.8ms → 0.6ms | [クエリとインデックスの実測](docs/results/performance.md) |
+| 未処理注文 | 部分インデックスで27.4ms → 0.8ms | [クエリとインデックスの実測](docs/results/performance.md) |
+| 在庫競合 | ロックなしの43件の売り越しを、行ロックで0件にした | [ADR-0003: 在庫は悲観ロック、注文の取消は楽観ロック](docs/decisions/0003-locking.md) |
+| デッドロック | ロック順の統一で87件 → 0件 | [ADR-0003: 在庫は悲観ロック、注文の取消は楽観ロック](docs/decisions/0003-locking.md) |
+| 復元 | 約600MBを並列度1の11秒から並列度4の6秒へ短縮 | [ADR-0004: バックアップは論理バックアップから始める](docs/decisions/0004-backup.md) |
 
-列順は「等値で絞る列を左、範囲と並び替えに使う列を右」。
-`(user_id, ordered_at)` は `where user_id = ? order by ordered_at desc` に効くが、
-逆順の `(ordered_at, user_id)` は同じクエリに効かない。
+整合性はアプリだけに任せず、在庫のcheck制約、支払いの部分一意インデックス、
+冪等キーの一意制約でも守っている。分離レベルは Read Committed のまま、必要な箇所だけ
+行ロック・楽観ロック・再試行を使う。長時間トランザクションがVACUUMを妨げる様子も
+[実測した](docs/results/long-transaction.md)。
 
-部分インデックスにした `idx_orders_pending_old` は、
-同じ列の全体インデックス（21MB）に対して2.2MBで済んでいる。
-対象がpendingの5%だけなので、書き込み時の更新コストも同じ比率で小さい。
-
-## どのクエリが遅かったか、どの程度改善したか
-
-注文100万件・明細199万件での実測（p50、10回実行）。
-
-| クエリ | 改善前 | 改善後 | 倍率 | 何をしたか |
-| --- | --- | --- | --- | --- |
-| ユーザーの注文履歴20件 | 15.8ms | 0.6ms | 26倍 | 複合インデックス |
-| 期間指定の注文一覧 | 16.7ms | 0.8ms | 21倍 | 同上 |
-| 未処理注文の督促 | 27.4ms | 0.8ms | 34倍 | 部分インデックス |
-| 商品名の中間一致（30万行） | 31.2ms | 9.2ms | 3.4倍 | pg_trgm + GIN |
-
-改善前はいずれも Seq Scan で、100万行を読んでから条件で捨てていた
-（`Rows Removed by Filter: 950k` のような形で実行計画に出る）。
-
-### 推定が外れると何が起きるか
-
-```
-where extract(year from ordered_at) = 2026     推定 6.2k 行 → 実際 540.4k 行（86倍のズレ）
-where ordered_at >= '2026-01-01'
-  and ordered_at <  '2027-01-01'               推定 676.4k 行 → 実際 540.4k 行（1.3倍）
-```
-
-列を関数に通すと、プランナはその列の統計を使えなくなり、既定値（0.5%）で見積もる。
-この見積もりを前提に上位のノードが結合方法を決めるので、
-「5000行のつもりでNested Loopを選んだら実際は50万行だった」という壊れ方をする。
-
-### インデックスを足した代償
-
-20万行の投入と更新で測った（`labs/week2-index/06-write-cost.sql`）。
-
-| 操作 | インデックス0本 | インデックス5本 | 倍率 |
-| --- | --- | --- | --- |
-| INSERT 20万行 | 120ms | 1211ms | 10倍 |
-| UPDATE（インデックス列以外） | 28ms | 197ms | 7倍 |
-| UPDATE（インデックス列） | 23ms | 161ms | 7倍 |
-
-読み取りが26倍速くなる代わりに、書き込みが10倍遅くなる。
-どちらを取るかは、そのテーブルが読み中心か書き中心かで決まる。
-「とりあえず付けておく」が成立しないのはこのため。
-
-## 整合性と性能のどちらを優先したか
-
-**整合性を優先した**。性能はインデックスとクエリの書き方で取り返せるが、
-壊れたデータは取り返せないため。判断の詳細は
-[ADR-0003: 在庫は悲観ロック、注文の取消は楽観ロック](docs/decisions/0003-locking.md)。
-
-在庫10個の商品に50件の注文を同時に投げた実測
-（`labs/week3-transaction/02-contention.ts`）。
-
-| 実装 | 成功 | 実際に減った在庫 | 所要 |
-| --- | --- | --- | --- |
-| ロックなし（読んで書く） | 50 | 7 | 57ms |
-| `select ... for update` | 10 | 10 | 24ms |
-| 条件付きUPDATE1文 | 10 | 10 | 6ms |
-| Serializable + 再試行 | 10 | 10 | 77ms |
-
-ロックなしの実装は、最も速いが43件を売り越した。
-APIでは `select ... for update` を使い、`product_id` の昇順でロックを取っている。
-
-ロック順序を揃えるかどうかで、デッドロックの発生はこれだけ変わる
-（`labs/week3-transaction/03-deadlock.ts`、3商品を同時に扱う注文を30本）。
-
-| ロックの取り方 | 成功 | デッドロック | 所要 |
-| --- | --- | --- | --- |
-| バラバラ | 17/30 | 87件 | 32.6秒 |
-| product_id 昇順 | 30/30 | 0件 | 0.6秒 |
-
-そのうえで、アプリのロジックが漏れても壊れないように、DB側に最後の砦を置いている。
-
-- `inventory.quantity >= 0` の check制約
-- `payments_order_active_key`（1注文に有効な支払いは1件だけ）
-- `payments_idempotency_key`（同じリクエストの再送を1回として扱う）
-
-「SELECTして無ければINSERT」がアプリのコードだけでは守れないことは、
-書き込みスキューの実験（`01-isolation.ts`）で確認した。
-Repeatable Readでは二重決済が成立し、Serializableは検出するが再試行が要る。
-一意制約なら、どの分離レベルでも、どの経路から来ても効く。
-
-分離レベルは既定の Read Committed のまま。上げると全経路に再試行が必要になり、
-得られる保証はいまの制約設計で足りているため。
-
-## 障害時にどう復旧するか
-
-手順と実測は
-[ADR-0004: バックアップは論理バックアップから始める](docs/decisions/0004-backup.md)。
-
-```bash
-./scripts/backup.sh nightly              # pg_dump -Fc
-FORCE=1 JOBS=4 ./scripts/restore.sh orderlab-nightly.dump
-```
-
-注文100万件・約600MBのDBでの実測。
-
-| 操作 | 所要 | 備考 |
-| --- | --- | --- |
-| バックアップ | 10秒 | 出力80MB |
-| 復元（並列度1） | 11秒 | |
-| 復元（並列度4） | 6秒 | インデックス再作成が並列化される |
-
-復元後は必ず件数を確認する。バックアップ後に入れた行が失われていることも確認済みで、
-**これがこの方式のRPOの実体**（前回のダンプ以降のデータは戻らない）。
-任意の時点に戻したいならPITR（物理バックアップ + WALアーカイブ）が要る。
-
-長時間トランザクションを放置したときの影響も測ってある
-（`labs/week3-transaction/04-long-transaction.ts`）。
-20万行のテーブルを3回更新する間、トランザクションを1つ開けたままにすると、
-VACUUMが1行も回収できず、テーブルは17MBから65MBに膨らんだ。
-そのトランザクションをコミットした瞬間に回収できるようになる。
-`idle_in_transaction_session_timeout` を設定する理由がこれ。
+計測ファイルの読み方と初期状態の基準値は
+[計測結果の置き場](docs/results/README.md) にまとめてある。
 
 ## この先
 

@@ -11,6 +11,13 @@
 | `<name>.md` | 実行計画のスナップショット | `pnpm explain <file> --save <name>` |
 | `recovery.csv` | バックアップと復元の所要時間 | `scripts/backup.sh` / `scripts/restore.sh` |
 
+結果をテーマ別に読める形へまとめたもの。
+
+- [クエリとインデックスの実測](performance.md)
+- [長時間トランザクションの実測](long-transaction.md)
+- [ADR-0003: 在庫は悲観ロック、注文の取消は楽観ロック](../decisions/0003-locking.md)
+- [ADR-0004: バックアップは論理バックアップから始める](../decisions/0004-backup.md)
+
 ## 測るときの決まり
 
 1. **改善前を必ず先に測る**。あとから測り直せないことが多い

@@ -194,12 +194,13 @@ erDiagram
 この違いは週4で効いてくる。「1日ぶんの注文を消す」だけで、
 cascadeの2テーブルは自動で消えるが、payments は先に自分で消さないと親を消せない。
 
-判断の理由は [docs/decisions/0001-schema.md](docs/decisions/0001-schema.md) に書いた。要点だけ。
+判断の理由は
+[ADR-0001: テーブル構造をこうした理由](docs/decisions/0001-schema.md) に書いた。要点だけ。
 
 | 判断 | 選んだもの | 理由 |
 | --- | --- | --- |
 | 主キー | `bigint identity` | UUIDより小さく、挿入がB-treeの末尾に集まる |
-| 金額 | 最小単位の整数 | floatは誤差が出る。numericより速い（[0002](docs/decisions/0002-money.md)） |
+| 金額 | 最小単位の整数 | floatは誤差が出る。numericより速い（[ADR-0002: 金額を整数で持つ](docs/decisions/0002-money.md)） |
 | 明細のキー | `(order_id, line_no)` | 所有関係がキーに出る。注文単位の取得がそのまま効く |
 | 商品価格 | 注文時にコピー | 値上げしても過去の注文金額が変わらない |
 | 在庫 | 商品と別テーブル | 更新頻度が違う。ロック範囲を在庫に閉じ込められる |
@@ -274,7 +275,7 @@ where ordered_at >= '2026-01-01'
 
 **整合性を優先した**。性能はインデックスとクエリの書き方で取り返せるが、
 壊れたデータは取り返せないため。判断の詳細は
-[docs/decisions/0003-locking.md](docs/decisions/0003-locking.md)。
+[ADR-0003: 在庫は悲観ロック、注文の取消は楽観ロック](docs/decisions/0003-locking.md)。
 
 在庫10個の商品に50件の注文を同時に投げた実測
 （`labs/week3-transaction/02-contention.ts`）。
@@ -313,7 +314,8 @@ Repeatable Readでは二重決済が成立し、Serializableは検出するが�
 
 ## 障害時にどう復旧するか
 
-手順と実測は [docs/decisions/0004-backup.md](docs/decisions/0004-backup.md)。
+手順と実測は
+[ADR-0004: バックアップは論理バックアップから始める](docs/decisions/0004-backup.md)。
 
 ```bash
 ./scripts/backup.sh nightly              # pg_dump -Fc

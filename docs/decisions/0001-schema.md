@@ -1,4 +1,4 @@
-# 0001. テーブル構造をこうした理由
+# ADR-0001: テーブル構造をこうした理由
 
 状態: 採用
 
@@ -32,7 +32,8 @@ UUIDが有利なのは、複数の場所で採番したい場合、IDから件�
 
 ### 金額は最小単位の整数
 
-`price_cents integer`、`total_cents bigint`。`ADR-0002` に分けて書いた。
+`price_cents integer`、`total_cents bigint`。
+[ADR-0002: 金額を整数で持つ](0002-money.md) に分けて書いた。
 
 ### 明細のキーは `(order_id, line_no)`
 

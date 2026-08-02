@@ -42,7 +42,7 @@ create table products (
   name        text        not null,
   category    text        not null,
   -- 金額は「円」を integer で持つ。float は丸め誤差が出るため使わない。
-  -- numeric でもよいが、集計時の速度と型の単純さを優先した（docs/decisions/0002）。
+  -- numeric でもよいが、集計時の速度と型の単純さを優先した（ADR-0002）。
   price_cents integer     not null check (price_cents > 0),
   status      text        not null default 'active'
                           check (status in ('active', 'archived')),

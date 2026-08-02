@@ -6,7 +6,9 @@ PostgreSQLを入口に、データを中心としたシステム設計を身に�
 目標は「SQLに詳しくなる」ことではなく、**データを中心にシステム全体を設計・改善できるようになる**こと。
 そのため、教材を読むのではなく、毎回測って記録する形にしている。
 
-進め方は [docs/curriculum.md](docs/curriculum.md)。用語で詰まったら [docs/glossary.md](docs/glossary.md)。
+目的・全体像・各週で身につくこと（と身につかないこと）は
+[docs/curriculum.md](docs/curriculum.md) にまとめてある。
+用語で詰まったら [docs/glossary.md](docs/glossary.md)。
 
 ## 準備
 

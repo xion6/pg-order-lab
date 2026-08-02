@@ -4,6 +4,8 @@
 -- 検索を速くするためのインデックスは、week2で自分で測って足す（labs/week2-index）。
 -- 最初から全部貼ってあると、遅いクエリを観察する題材が消えてしまうため。
 
+-- migrate:up
+
 -- ---------------------------------------------------------------------------
 -- 拡張
 -- ---------------------------------------------------------------------------
@@ -151,3 +153,17 @@ create table order_status_history (
   reason      text,
   changed_at  timestamptz not null default now()
 );
+
+
+-- migrate:down
+-- 初期スキーマのロールバックは全データを失う。開発用DB以外では実行しないこと。
+drop table if exists
+  order_status_history,
+  payments,
+  order_items,
+  inventory,
+  orders,
+  products,
+  users;
+
+drop extension if exists pg_stat_statements;

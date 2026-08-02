@@ -35,6 +35,26 @@ pnpm peek         # データをざっと目で見る（pnpm peek order 483920 �
 pnpm stats        # いまDBで何が起きているかを見る
 ```
 
+### スキーママイグレーション
+
+スキーマはdbmateと手書きSQLで管理する。ORMは使わない。
+
+```bash
+pnpm migrate                         # 未適用のマイグレーションを適用
+pnpm migrate:status                  # 適用状況を確認
+pnpm migrate:new add_shipping_method # タイムスタンプ付きSQLを作成
+pnpm migrate:rollback                # 直前の1件を戻す（開発用DBのみ）
+```
+
+一度共有DBへ適用したマイグレーションファイルは変更しない。修正が必要なら新しい
+マイグレーションを追加する。`migrate:rollback` はSQLに書かれた `migrate:down` を実行する
+だけなので、削除済みデータまでは復元できない。本番相当のDBでは前進マイグレーションと
+バックアップからの復旧を使う。
+
+各マイグレーションはdbmateによって既定でトランザクションに包まれる。
+PostgreSQLのクライアントツールはDocker内に置いているため、dbmateの自動 `schema.sql`
+出力は無効にし、`db/migrations/` をスキーマ履歴の正本にする。
+
 ## データを目で見る
 
 ### `pnpm peek`
@@ -87,7 +107,7 @@ macOSなら `brew install --cask tableplus` あたりが軽い。
 ## 何が入っているか
 
 ```
-db/migrations/     スキーマ（性能用インデックスは意図的に入れていない。week2で自分で足す）
+db/migrations/     dbmate用SQL（性能用インデックスはweek2で自分で足す）
 server/            注文管理API（Hono + pg）
 scripts/           計測とデータ投入のツール
 labs/week1-explain      実行計画

@@ -13,7 +13,10 @@
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && pnpm db:up && pnpm migrate && pnpm seed",
     "db:psql": "docker compose exec -e PAGER=less -e LESS=-SRX db psql -U orderlab -d orderlab",
-    "migrate": "node scripts/migrate.ts",
+    "migrate": "node scripts/adopt-dbmate.ts && ./scripts/dbmate.sh --no-dump-schema migrate",
+    "migrate:new": "./scripts/dbmate.sh new",
+    "migrate:status": "node scripts/adopt-dbmate.ts && ./scripts/dbmate.sh status",
+    "migrate:rollback": "node scripts/adopt-dbmate.ts && ./scripts/dbmate.sh --no-dump-schema rollback",
     "seed": "node scripts/seed.ts",
     "explain": "node scripts/explain.ts",
     "bench": "node scripts/bench.ts",
@@ -35,6 +38,7 @@
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "dbmate": "^2.34.1",
     "typescript": "^5.7.2"
   }
 }

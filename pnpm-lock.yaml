@@ -24,11 +24,49 @@ importers:
       '@types/pg':
         specifier: ^8.11.10
         version: 8.20.2
+      dbmate:
+        specifier: ^2.34.1
+        version: 2.34.1
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
 
 packages:
+
+  '@dbmate/darwin-arm64@2.34.1':
+    resolution: {integrity: sha512-Ez6UWKuws/E/yMGgVyUZ5ngbe/hMYFOV31pZIwTp7dcT8yGL4JV5ayOYbHHnvwiX9Ram28p7JwXntDh1jI2TFw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@dbmate/darwin-x64@2.34.1':
+    resolution: {integrity: sha512-aAGZCFum2PeAsbQXeKorIjjn8tbhCSCOYEILLCeAe++egPLk6dttXwf+5sLeBFtnZfy47tb3vgo07MKVMCcOWQ==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@dbmate/linux-arm64@2.34.1':
+    resolution: {integrity: sha512-TXxc8l8vnNrAqqEUgIkSjJ4ILyHd8a7iRUcRl8BJ/8l7tfHuscffCMxDB5+NOz/d10HnUcaJcOXerpIzPlpORA==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@dbmate/linux-arm@2.34.1':
+    resolution: {integrity: sha512-rOFS9es48gYdUHPN/MDbNueWWEL7BEtglehPFMg6kUnKykBifde4EoEReiK8/okiCvtdOYPBFOio7vWQ4nwlPg==}
+    cpu: [arm]
+    os: [linux]
+
+  '@dbmate/linux-ia32@2.34.1':
+    resolution: {integrity: sha512-wiR1ai3+KKYfZTcLZx430hAqmE2hA5hCCZG/hMwnQgERU3ziygpAheuw0fEC5TYcS3KltldtGSLEd7ls+pdNDQ==}
+    cpu: [ia32]
+    os: [linux]
+
+  '@dbmate/linux-x64@2.34.1':
+    resolution: {integrity: sha512-cJ4B+SKqgJaIAfF5lgUUe50j3dYAczlWolL47qXLiTqAlut+KmGvL0kxdRiUYAOtSml+jEu1mqRXLHv5EX4ZmQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@dbmate/win32-x64@2.34.1':
+    resolution: {integrity: sha512-HmrBbB+Hsc3u9sDa40q656Nu9RnNP26nI8NbYwuypikElI4DTJbSUC5qktMrKYruk9FRZqXA2TpkCcDxhr3rXQ==}
+    cpu: [x64]
+    os: [win32]
 
   '@hono/node-server@1.19.17':
     resolution: {integrity: sha512-dSneS5qhiauZWGDCeK4o695Xd9nUNjviSZCMQrj10eetr8Uln1ucn6bbphOM6UynAMMtNIzZNSpL9vnASJwrPQ==}
@@ -41,6 +79,10 @@ packages:
 
   '@types/pg@8.20.2':
     resolution: {integrity: sha512-hCbcoph8FualKVaVJuc8aHCisaD9hcafEu/VabHbAGimByLo6DJ2+IGnWyq1egrVegU1oVJEZtXj4Nh863IxbQ==}
+
+  dbmate@2.34.1:
+    resolution: {integrity: sha512-fB+M/mnR0b6uyaPTK4ng7CDb2dHsEnxdkUCkQKiNq/I9mwExb/W11UEmhmdcxpBRm30I+E5TApf15PfDpEnEZA==}
+    hasBin: true
 
   hono@4.12.33:
     resolution: {integrity: sha512-+SwvkaiJtxsiPjhy9LivY/1m7UsNqCJetM1BrZl9A5DkQhlbHQDU730mMiDPWjnoCYOM8Chf3WrCJw27kNTPFQ==}
@@ -114,6 +156,27 @@ packages:
 
 snapshots:
 
+  '@dbmate/darwin-arm64@2.34.1':
+    optional: true
+
+  '@dbmate/darwin-x64@2.34.1':
+    optional: true
+
+  '@dbmate/linux-arm64@2.34.1':
+    optional: true
+
+  '@dbmate/linux-arm@2.34.1':
+    optional: true
+
+  '@dbmate/linux-ia32@2.34.1':
+    optional: true
+
+  '@dbmate/linux-x64@2.34.1':
+    optional: true
+
+  '@dbmate/win32-x64@2.34.1':
+    optional: true
+
   '@hono/node-server@1.19.17(hono@4.12.33)':
     dependencies:
       hono: 4.12.33
@@ -127,6 +190,16 @@ snapshots:
       '@types/node': 22.20.1
       pg-protocol: 1.15.0
       pg-types: 2.2.0
+
+  dbmate@2.34.1:
+    optionalDependencies:
+      '@dbmate/darwin-arm64': 2.34.1
+      '@dbmate/darwin-x64': 2.34.1
+      '@dbmate/linux-arm': 2.34.1
+      '@dbmate/linux-arm64': 2.34.1
+      '@dbmate/linux-ia32': 2.34.1
+      '@dbmate/linux-x64': 2.34.1
+      '@dbmate/win32-x64': 2.34.1
 
   hono@4.12.33: {}
 

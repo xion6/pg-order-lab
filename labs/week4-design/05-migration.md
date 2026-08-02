@@ -105,9 +105,8 @@ create index concurrently idx_orders_user_ordered_at
   on orders (user_id, ordered_at desc, id desc);
 ```
 
-- トランザクション内では使えない（このプロジェクトの `scripts/migrate.ts` は
-  マイグレーションをトランザクションで包むので、`concurrently` を使うファイルは
-  別扱いにする必要がある）
+- トランザクション内では使えない（dbmateは既定でマイグレーションをトランザクションで
+  包むので、`concurrently` を使うファイルでは `-- migrate:up transaction:false` を指定する）
 - テーブルを2回スキャンするので、通常の倍以上の時間がかかる
 - 失敗すると無効なインデックスが残る。放置すると容量だけ食うので、必ず確認する
 

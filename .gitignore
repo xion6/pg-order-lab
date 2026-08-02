@@ -1,0 +1,8 @@
+node_modules/
+*.log
+.DS_Store
+# バックアップの実体はコミットしない。手順（scripts/backup.sh）だけを残す
+backups/*
+!backups/.gitkeep
+# 計測結果は残す。ただし一時ファイルは除く
+docs/results/*.tmp

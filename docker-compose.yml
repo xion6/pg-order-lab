@@ -1,0 +1,116 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: pg-order-lab-db
+    environment:
+      POSTGRES_USER: orderlab
+      POSTGRES_PASSWORD: orderlab
+      POSTGRES_DB: orderlab
+      # チェックポイント間隔などの初期化時オプション
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    ports:
+      # ローカルの他のPostgreSQLと衝突しないよう5432を避ける
+      - "55433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
+    command:
+      - postgres
+      # pg_stat_statements: クエリごとの累積実行時間。「どのクエリが遅いか」を
+      # 推測ではなく実測で選ぶために入れる。統計はDB全体で共有される。
+      # auto_explain: 遅いクエリの実行計画をサーバログへ自動出力する。
+      # 本番でEXPLAINを手で流せない状況の代替手段として、挙動を知っておく。
+      - -c
+      - shared_preload_libraries=pg_stat_statements,auto_explain
+      - -c
+      - pg_stat_statements.max=5000
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - auto_explain.log_min_duration=200ms
+      - -c
+      - auto_explain.log_analyze=on
+      - -c
+      - auto_explain.log_buffers=on
+      - -c
+      - auto_explain.log_nested_statements=on
+      # 200ms超のSQLは本文もログに残す。labs/week1で「まずログから探す」を体験する
+      - -c
+      - log_min_duration_statement=200ms
+      # ロック待ちの可視化。1秒待たされたら誰に待たされたかをログに出す
+      - -c
+      - log_lock_waits=on
+      - -c
+      - deadlock_timeout=1s
+      # 学習用の固定値。実機のメモリに合わせたチューニングはここでは扱わない
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=256MB
+      # プランナがランダムアクセスをどれくらい高く見積もるか。SSD前提なら4.0は高すぎる。
+      # week2で「この値を変えるとIndex ScanとSeq Scanの分岐点が動く」ことを確認する
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - track_io_timing=on
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderlab -d orderlab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # -------------------------------------------------------------------------
+  # ここから下は week5以降で使う。profiles を付けてあるので、既定では起動しない。
+  #   docker compose --profile cache up -d      # week5
+  #   ./scripts/replica-up.sh                   # week7（レプリカは手順そのものが教材）
+  # week1〜4をやる日に余計なコンテナを動かさないためにこうしている。
+  # -------------------------------------------------------------------------
+
+  redis:
+    image: redis:7-alpine
+    container_name: pg-order-lab-redis
+    profiles: ["cache"]
+    ports:
+      - "56380:6379"
+    # 永続化は切る。キャッシュは「落ちても正しさが変わらないもの」しか置かない、
+    # という前提を構成でも表明しておく（week5でこの前提を検証する）
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb",
+              "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  db-replica:
+    image: postgres:17-alpine
+    container_name: pg-order-lab-replica
+    profiles: ["ha"]
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "55434:5432"
+    environment:
+      # pg_basebackup がプライマリへ接続するときに使う
+      PGPASSWORD: replicator
+    volumes:
+      - pgdata-replica:/var/lib/postgresql/data
+      - ./scripts/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/replica-entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderlab -d orderlab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # 監視スタック（Prometheus/Grafana）は置いていない。
+  # week8は、まず pg_stat_* から自分で数字を取るところから始める。
+  # 既製のダッシュボードを先に入れると、何を見ているのか分からないまま
+  # グラフが増えるだけになるため。必要になった段階で postgres_exporter を足す。
+
+volumes:
+  pgdata:
+  pgdata-replica:

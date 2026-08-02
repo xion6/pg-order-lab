@@ -53,7 +53,7 @@ rollback;
 -- ---------------------------------------------------------------------------
 -- on delete のオプションで意味がまったく変わる。
 --   restrict / no action : 子がいれば親を消せない（既定。安全側）
---   cascade              : 子ごと消す（order_items は注文に完全従属なのでこれ）
+--   cascade              : 子ごと消す（order_items は注文に存在従属なのでこれ）
 --   set null             : 子の参照を外す（「削除されたユーザー」を残したいとき）
 select
   conname as constraint,

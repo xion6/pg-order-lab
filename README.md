@@ -185,7 +185,7 @@ erDiagram
 
 | 参照 | on delete | 理由 |
 | --- | --- | --- |
-| order_items → orders | cascade | 明細は注文に完全従属する。単体で意味を持たない |
+| order_items → orders | cascade | 明細は注文に存在従属する。単体で意味を持たない |
 | order_status_history → orders | cascade | 同上 |
 | payments → orders | no action | 支払いは会計上の記録。注文を消しても残す必要がある |
 | orders → users | no action | 退会しても注文履歴は残す（だから users は論理削除） |

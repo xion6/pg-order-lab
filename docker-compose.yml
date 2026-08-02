@@ -1,6 +1,10 @@
 services:
   db:
-    image: postgres:17-alpine
+    # week9（ベクトル検索）に入るときだけ pgvector 入りのイメージへ切り替える。
+    #   .env に PG_IMAGE=pgvector/pgvector:pg17 と書いて pnpm db:reset
+    # イメージを差し替えるだけでなくデータの作り直しが要る理由は
+    # labs/week9-vector/README.md に書いた（ロケールとテキスト照合順序の話）。
+    image: ${PG_IMAGE:-postgres:17-alpine}
     container_name: pg-order-lab-db
     environment:
       POSTGRES_USER: orderlab

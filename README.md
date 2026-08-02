@@ -98,6 +98,7 @@ labs/week5-cache        キャッシュ            ← 骨組みのみ。中身�
 labs/week6-async        非同期処理            ← 同上
 labs/week7-availability 可用性・レプリカ      ← 同上（インフラは動作確認済み）
 labs/week8-observability 監視・障害対応       ← 同上
+labs/week9-vector       ベクトル検索（任意）  ← 同上。AI応用への入口
 docs/decisions/    設計判断の記録（ADR）
 docs/results/      計測結果の置き場
 ```

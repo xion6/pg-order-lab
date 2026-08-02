@@ -1,6 +1,8 @@
 node_modules/
 *.log
 .DS_Store
+# 接続先とAPIキー。雛形は .env.example のほうを見る
+.env
 # バックアップの実体はコミットしない。手順（scripts/backup.sh）だけを残す
 backups/*
 !backups/.gitkeep

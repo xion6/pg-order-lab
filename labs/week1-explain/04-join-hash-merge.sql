@@ -1,18 +1,33 @@
--- Hash Join と Merge Join を見比べる。
+-- Hash Join、Merge Join、Nested Loop を見比べる。
 --
 -- Hash Join: 小さい側でハッシュテーブルを作り、大きい側を流しながら突き合わせる。
 --            大きい集合同士をまとめて結合するときに強い。work_mem に収まらないと
 --            複数バッチに分割され、その時点で急に遅くなる。
 -- Merge Join: 両側をソート済みにして、並べて突き合わせる。
 --            既にインデックス順で取れているなら、ソート不要で強い。
+-- Nested Loop: 外側の行ごとに内側を検索する。少量の結合やインデックス検索に強い。
+--              同じ検索キーが繰り返される場合は Memoize が結果をキャッシュするため、
+--              大量の行を結合しても意外に速いことがある。
 --
--- 3通り実行して比べる:
+-- まず通常実行で、プランナが選ぶ方式を確認する:
 --   pnpm explain labs/week1-explain/04-join-hash-merge.sql
---   pnpm explain labs/week1-explain/04-join-hash-merge.sql --pre "set enable_hashjoin = off"
---   pnpm explain labs/week1-explain/04-join-hash-merge.sql --pre "set enable_hashjoin = off" --pre "set enable_mergejoin = off"
 --
--- enable_* は本番で使う設定ではなく、「プランナが他の選択肢をどう見積もっていたか」を
--- 知るための道具。3つの実行時間を並べると、プランナの判断が妥当だったか検証できる。
+-- 次に、比較対象以外を無効にして4パターンを明示的に比べる:
+--   # Hash Join
+--   pnpm explain labs/week1-explain/04-join-hash-merge.sql --pre "set enable_mergejoin = off" --pre "set enable_nestloop = off"
+--
+--   # Merge Join
+--   pnpm explain labs/week1-explain/04-join-hash-merge.sql --pre "set enable_hashjoin = off" --pre "set enable_nestloop = off"
+--
+--   # Nested Loop + Memoize
+--   pnpm explain labs/week1-explain/04-join-hash-merge.sql --pre "set enable_hashjoin = off" --pre "set enable_mergejoin = off" --pre "set enable_memoize = on"
+--
+--   # Nested Loop（Memoize なし）
+--   pnpm explain labs/week1-explain/04-join-hash-merge.sql --pre "set enable_hashjoin = off" --pre "set enable_mergejoin = off" --pre "set enable_memoize = off"
+--
+-- enable_* は本番で使う設定ではなく、比較実験のための道具。
+-- Planning Time ではなく Execution Time を数回測り、中央値で比べる。
+-- 通常実行と4パターンの実行時間を並べると、プランナの判断と Memoize の効果を検証できる。
 select p.category,
        count(*)                                    as line_count,
        sum(i.quantity)                             as units,

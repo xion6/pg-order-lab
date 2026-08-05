@@ -34,11 +34,13 @@ order by attname;
 --   analyze orders;
 -- 増やすほどANALYZEは重くなるので、効果を測ってから決める。
 
--- ヒストグラムの実物。範囲検索の推定はこの境界値の間を線形補間して計算される
+-- ヒストグラムの実物。範囲検索の推定はこの境界値の間を線形補間して計算される。
+-- histogram_bounds の型は anyarray で、text[] へは直接キャストできない。
+-- 一度 text にしてから text[] に読み直す（anyarray -> text は出力関数経由で通る）。
 select
   tablename,
   attname,
-  array_length(histogram_bounds::text[], 1) as histogram_buckets
+  array_length(histogram_bounds::text::text[], 1) as histogram_buckets
 from pg_stats
 where schemaname = 'public'
   and tablename in ('orders', 'order_items', 'products')

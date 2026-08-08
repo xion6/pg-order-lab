@@ -26,11 +26,11 @@ limit 20
 ```
 
 ```
-Limit                                                    est=15       actual=20          x1.3     0.3ms
+Limit                                                    est=20       actual=20          x1.0     0.1ms
   - Buffers: hit=26 read=0
-  Index Scan on orders using idx_orders_user_ordered_at  est=15       actual=20          x1.3     0.3ms
+  Index Scan on orders using idx_orders_user_ordered_at  est=300      actual=20          x15.0    0.1ms
     - Index Cond: (user_id = 42)
     - Buffers: hit=26 read=0
 ```
 
-planning: 2.05ms  execution: 0.39ms  wall: 12ms
+planning: 0.83ms  execution: 0.20ms  wall: 5ms

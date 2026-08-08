@@ -4,3 +4,7 @@
 2026-08-02T05:24:09.631Z,after:01-user-orders,labs/week2-index/01-user-orders.sql,20,6.1,0.4,0.6,0.7,0.7
 2026-08-02T05:24:09.735Z,after:02-covering,labs/week2-index/02-covering.sql,180,5,0.7,0.8,1.3,1.3
 2026-08-02T05:24:09.835Z,after:03-partial,labs/week2-index/03-partial.sql,100,3.3,0.7,0.8,1,1
+2026-08-08T07:50:33.071Z,before,labs/week2-index/01-user-orders.sql,20,19.4,14,14.5,15.9,15.9
+2026-08-08T07:52:54.971Z,after,labs/week2-index/01-user-orders.sql,20,9,0.9,1.1,1.4,1.4
+2026-08-08T08:02:37.457Z,after,labs/week2-index/01-user-orders.sql,20,9.9,1.2,1.4,1.5,1.5
+2026-08-08T08:03:05.854Z,after,labs/week2-index/01-user-orders.sql,5,7.6,0.8,1.1,1.4,1.4

@@ -4,12 +4,14 @@
  *   node labs/week3-transaction/04-long-transaction.ts
  *
  * 「トランザクションを開けたまま放置してはいけない」とはよく言われるが、
- * 理由まで説明できる人は少ない。理由はMVCCにある。
+ * 理由まで説明できる人は少ない。理由はMVCC（PostgreSQLが同時アクセスをさばく仕組み）にある。
  *
  * UPDATEは行を上書きせず、新しいバージョンを追加して古いほうに終了マークを付ける。
  * 古いバージョンは、それを見る可能性のあるトランザクションが全部終わるまで消せない。
  * 開きっぱなしのトランザクションが1つあるだけで、その間に更新された全テーブルの
- * 古い行が回収できなくなり、ディスクとキャッシュを食いつぶす。
+ * 古い行（dead tuple）が回収できなくなり、ディスクとキャッシュを食いつぶす。
+ *
+ * 見るポイント: 出力の dead（回収待ちの古い行の数）と size が、VACUUM の前後でどう動くか。
  */
 import { pool } from "../../server/db.ts";
 import { openSession, log, section, sleep } from "./lib.ts";
@@ -44,14 +46,15 @@ log("=", `初期状態: ${JSON.stringify(await state())}`);
 section("1. 長いトランザクションを開けたまま、20万行を3回更新する");
 // ---------------------------------------------------------------------------
 const idle = await openSession("L");
-// Repeatable Read を使うのは、スナップショットをトランザクションの終わりまで
-// 確実に保持させるため。Read Committed でも、更新を1回でもすれば同じ問題が起きる
+// Repeatable Read を使うのは、スナップショット（自分から見える世界の写し）を
+// トランザクションの終わりまで確実に保持させるため。
+// Read Committed でも、更新を1回でもすれば同じ問題が起きる
 await idle.q("begin isolation level repeatable read", [], "begin (repeatable read)");
 await idle.q("select count(*) from lab_bloat", [], "1回読んで、あとは何もしない（idle in transaction）");
 
 await churn(3);
-// pg_stat_user_tables の数字は統計コレクタ経由なので少し遅れて反映される。
-// また n_live_tup / n_dead_tup は正確な件数ではなく推定値である点に注意
+// pg_stat_user_tables（テーブルごとの利用統計）の数字は、集計係を経由するので
+// 少し遅れて反映される。また n_live_tup / n_dead_tup は正確な件数ではなく推定値
 await sleep(500);
 log("=", `3回更新した後: ${JSON.stringify(await state())}`);
 

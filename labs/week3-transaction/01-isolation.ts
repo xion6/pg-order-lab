@@ -1,11 +1,15 @@
 /**
- * 分離レベルによって「同時に走っている他のトランザクションが何に見えるか」が
- * どう変わるかを、実際に2セッションを張って確認する。
+ * 分離レベルによって「同時に走っている他のトランザクションの変更が、自分からどう見えるか」が
+ * どう変わるかを、実際に2つの接続（セッションAとB）を張って確認する。
  *
  *   node labs/week3-transaction/01-isolation.ts             # 全部
  *   node labs/week3-transaction/01-isolation.ts lostupdate  # 1つだけ
  *
+ * 出力の読み方: 左端が経過時間、[A] [B] はどのセッションの操作か、[=] は解説、[!] は失敗。
  * 実験対象は products.id = 1 の在庫。終わったら元に戻す。
+ *
+ * 実行前に予想する: 4つの実験それぞれで、Read Committed と Repeatable Read の
+ * どちらが「おかしな結果」になるか。
  */
 import { openSession, log, section, sleep, shutdown, resetInventory } from "./lib.ts";
 
@@ -15,7 +19,8 @@ const run = (name: string) => !only || only === name;
 
 // ---------------------------------------------------------------------------
 // 1. 反復不能読み取り（non-repeatable read）
-//    同じトランザクションの中で同じ行を2回読んで、値が変わるかどうか。
+//    同じトランザクションの中で同じ行を2回読み、その間に他のセッションが更新して
+//    コミットする。2回目に読んだ値が1回目と変わるかどうか。
 // ---------------------------------------------------------------------------
 async function nonRepeatableRead(level: "read committed" | "repeatable read"): Promise<void> {
   section(`反復不能読み取り: ${level}`);
@@ -59,6 +64,7 @@ async function nonRepeatableRead(level: "read committed" | "repeatable read"): P
 // ---------------------------------------------------------------------------
 // 2. 更新の喪失（lost update）
 //    アプリ側で「読む→計算する→書く」をやると、間に入られて片方の更新が消える。
+//    2人が同時に在庫100を読み、それぞれ99を書き戻すと、2個売れたのに在庫は99になる。
 // ---------------------------------------------------------------------------
 async function lostUpdate(level: "read committed" | "repeatable read"): Promise<void> {
   section(`更新の喪失: ${level}`);
@@ -120,14 +126,15 @@ async function lostUpdate(level: "read committed" | "repeatable read"): Promise<
 // 3. 書き込みスキュー（write skew）
 //    「条件を確認してから書く」が、条件を確認した行と書く行が違うときに壊れる。
 //    例: 「この注文にまだ有効な支払いが無いことを確認してから、支払いを作る」
+//    行ロックは「今ある行」しか押さえられないので、これから入れる行は守れない。
 // ---------------------------------------------------------------------------
 async function writeSkew(level: "repeatable read" | "serializable"): Promise<void> {
   section(`書き込みスキュー（二重決済）: ${level}`);
 
   const setup = await openSession("C");
-  // 実際の payments テーブルには部分一意インデックスがあるので二重決済は起きない。
-  // ここでは「アプリのチェックだけで守ろうとした場合」を再現するために、
-  // 制約のないテーブルを用意する
+  // 実際の payments テーブルには部分一意インデックス（条件付きの重複禁止）があるので
+  // 二重決済は起きない。ここでは「アプリのチェックだけで守ろうとした場合」を
+  // 再現するために、制約のないテーブルを用意する
   await setup.q(
     `create table if not exists lab_payments (
        order_id bigint not null, amount_cents bigint not null, created_at timestamptz default now())`,
@@ -179,7 +186,9 @@ async function writeSkew(level: "repeatable read" | "serializable"): Promise<voi
 }
 
 // ---------------------------------------------------------------------------
-// 4. ファントムリード
+// 4. ファントムリード（phantom read）
+//    同じ条件で2回数える間に、他のセッションが行を追加すると件数が変わる。
+//    1 の「行が増える版」。
 // ---------------------------------------------------------------------------
 async function phantomRead(level: "read committed" | "repeatable read"): Promise<void> {
   section(`ファントムリード: ${level}`);

@@ -1,4 +1,5 @@
--- 制約の設計。「アプリでチェックしているから要らない」が通用しない理由を確認する。
+-- 制約の設計。制約とは「この列にはこういう値しか入れない」をDBに守らせるルール。
+-- 「アプリでチェックしているから要らない」が通用しない理由を確認する。
 --   ./scripts/psql.sh labs/week4-design/04-constraints.sql
 --
 -- アプリのチェックは、次のどれかで必ず抜ける。
@@ -10,40 +11,45 @@
 -- ---------------------------------------------------------------------------
 -- 1. NULLの三値論理
 -- ---------------------------------------------------------------------------
--- NULLは「値が無い」であって「空」でも「0」でもない。比較結果はtrue/falseではなくunknown
+-- NULLは「値が無い」であって「空」でも「0」でもない。
+-- NULLを含む比較の結果は true でも false でもなく unknown（分からない）になる。
+-- これを三値論理と呼ぶ。where 句は true の行だけを通すので、unknown は落とされる
 select
   null = null       as "null = null",       -- unknown（trueではない）
   null <> 'a'       as "null <> 'a'",       -- unknown
   null is null      as "null is null",      -- true
   'a' in (null, 'a') as "in にnullが混ざる";  -- true
 
--- よくある事故: not in にNULLが混ざると、1件も返らなくなる
+-- よくある事故: not in にNULLが混ざると、1件も返らなくなる。
+-- 「NULLと違う」が unknown になり、全部の行が落とされるため
 select count(*) as "not in （NULLあり）"
 from products
 where id not in (select product_id from order_items where order_id = -1 union all select null);
 
+-- not exists で書けば、NULLが混ざっても意図どおりに動く
 select count(*) as "not exists で書く"
 from products p
 where not exists (
   select 1 from order_items i where i.order_id = -1 and i.product_id = p.id
 );
 
--- 一意制約とNULL: NULLは互いに異なる扱いなので、何行でも入る。
--- 「1つだけ許したい」なら NULLS NOT DISTINCT（PostgreSQL 15以降）を使う
+-- 一意制約とNULL: NULL同士は「等しい」と見なされないので、何行でも入る。
+-- 「NULLは1行だけ許したい」なら NULLS NOT DISTINCT（PostgreSQL 15以降）を使う
 --   create unique index ... on t (col) nulls not distinct;
 
 -- ---------------------------------------------------------------------------
 -- 2. check制約は最後の砦として機能するか
 -- ---------------------------------------------------------------------------
+-- check制約は「この条件を満たす値しか入れない」ルール。inventory には quantity >= 0 がある。
 -- アプリを完全に迂回して、在庫をマイナスにしてみる。
--- 意図的に失敗させるので、DOブロックで受け止める
+-- 意図的に失敗させるので、DOブロック（その場で書く小さなプログラム）で受け止める
 begin;
 do $$
 begin
   update inventory set quantity = -1 where product_id = 1;
   raise notice '在庫がマイナスになった → check制約が無い';
 exception when check_violation then
-  -- 23514。week3の naive 実装のような穴があっても、ここで止まる
+  -- エラーコード 23514。week3の naive 実装のような穴があっても、ここで止まる
   raise notice '弾かれた: %', sqlerrm;
 end $$;
 rollback;
@@ -51,9 +57,10 @@ rollback;
 -- ---------------------------------------------------------------------------
 -- 3. 外部キーの削除時の挙動
 -- ---------------------------------------------------------------------------
--- on delete のオプションで意味がまったく変わる。
+-- 外部キーは「この列の値は、あの表のあの行を指している」というルール。
+-- 指されている側（親）を消そうとしたときの動きは on delete のオプションで決まり、意味がまったく変わる。
 --   restrict / no action : 子がいれば親を消せない（既定。安全側）
---   cascade              : 子ごと消す（order_items は注文に存在従属なのでこれ）
+--   cascade              : 子ごと消す（order_items は注文なしには意味が無いのでこれ）
 --   set null             : 子の参照を外す（「削除されたユーザー」を残したいとき）
 select
   conname as constraint,
@@ -67,7 +74,8 @@ from pg_constraint
 where contype = 'f' and connamespace = 'public'::regnamespace
 order by conrelid::regclass::text;
 
--- 親を消そうとすると子の全件走査が走る。参照元にインデックスが無いと致命的
+-- 親を消そうとすると「この親を指す子がいないか」を探すために子の全件走査が走る。
+-- 参照元（子側の列）にインデックスが無いと致命的
 explain (costs off)
 delete from products where id = 999999;
 
@@ -75,7 +83,7 @@ delete from products where id = 999999;
 -- 4. 遅延制約（トランザクションの最後まで判定を遅らせる）
 -- ---------------------------------------------------------------------------
 -- 「明細を入れ替える間だけ、一時的に合計が合わない」ような処理を書きたいとき、
--- 制約を deferrable にしておくと commit 時点だけで判定される
+-- 制約を deferrable（遅延可能）にしておくと commit 時点だけで判定される
 begin;
 create table lab_deferred (
   id int primary key,
@@ -95,13 +103,13 @@ drop table lab_deferred;
 -- 5. 制約の追加を止めずにやる
 -- ---------------------------------------------------------------------------
 -- 既存の大きいテーブルに check や外部キーを足すと、全行の検証のために
--- テーブルをロックする。2段階に分ければ、ロック時間をほぼゼロにできる
+-- テーブルをロック（他の読み書きを止める）する。2段階に分ければ、ロック時間をほぼゼロにできる
 begin;
 alter table orders add constraint orders_total_reasonable
   check (total_cents < 100000000) not valid;   -- 既存行は検証しない。ロックは一瞬
 commit;
 
--- 検証は別トランザクションで。SHARE UPDATE EXCLUSIVE なので書き込みは止まらない
+-- 検証は別トランザクションで。このときのロックは弱いもので、書き込みは止まらない
 alter table orders validate constraint orders_total_reasonable;
 
 select conname, convalidated from pg_constraint where conname = 'orders_total_reasonable';

@@ -9,11 +9,13 @@
 --
 -- 選択肢は3つ。
 --   A. アプリで履歴テーブルにINSERTする（このプロジェクトの方式）
---   B. トリガで自動的にINSERTする
---   C. 状態を上書きせず、イベントを追記して現在値は導出する（イベントソーシング）
+--   B. トリガで自動的にINSERTする。トリガとは、行の追加・更新・削除のたびに
+--      DBが自動で実行する処理のこと
+--   C. 状態を上書きせず、起きた出来事（イベント）を追記していき、現在の値は
+--      それを集計して求める（イベントソーシング）
 --
--- A は書き忘れる。B は書き忘れないが、SQLを直接叩いた更新も記録される代わりに
--- 「誰が」の情報（アプリのユーザー）を渡しにくい。C は強力だが、
+-- A は書き忘れる。B は書き忘れないし、SQLを直接叩いた更新も記録される。
+-- 代わりに「誰が」の情報（アプリのユーザー）を渡しにくい。C は強力だが、
 -- 現在値を取るのが常に集計になるので、注文一覧のようなクエリが重くなる。
 --
 -- ここでは B を試して、A との差を見る。
@@ -23,8 +25,8 @@ create table if not exists order_audit (
   id         bigint      generated always as identity primary key,
   order_id   bigint      not null,
   operation  text        not null check (operation in ('insert', 'update', 'delete')),
-  -- 変更前後をJSONBで持つ。列構成が変わっても壊れないが、
-  -- 型が失われるので集計には向かない。「調査用」と割り切る
+  -- 変更前後を JSONB（JSON形式のデータをそのまま入れられる型）で持つ。
+  -- 列構成が変わっても壊れないが、型が失われるので集計には向かない。「調査用」と割り切る
   before     jsonb,
   after      jsonb,
   -- 誰が変えたかは、DB接続ユーザーではなくアプリのユーザーIDが欲しい。
@@ -35,6 +37,7 @@ create table if not exists order_audit (
 
 create index if not exists idx_order_audit_order on order_audit (order_id, changed_at);
 
+-- トリガから呼ばれる関数。tg_op に「どの操作か」、old と new に変更前後の行が入る
 create or replace function log_order_change() returns trigger
 language plpgsql as $$
 begin
@@ -58,6 +61,7 @@ begin
 end;
 $$;
 
+-- orders への追加・更新・削除のあと、1行ごとに上の関数を呼ぶ
 drop trigger if exists trg_orders_audit on orders;
 create trigger trg_orders_audit
   after insert or update or delete on orders
@@ -77,7 +81,7 @@ from order_audit
 order by id desc limit 5;
 commit;
 
--- コスト測定: トリガの有無で更新がどれだけ遅くなるか
+-- コスト測定: トリガの有無で更新がどれだけ遅くなるか。\timing の表示時間を見比べる
 \timing on
 update orders set updated_at = now() where id between 1 and 20000;
 drop trigger trg_orders_audit on orders;
@@ -92,6 +96,6 @@ drop function log_order_change();
 --   - 履歴は本体より速く育つ。保持期間と削除方法を最初に決める（03のパーティションが効く）
 --   - JSONBで丸ごと持つと柔軟だが、あとから集計したくなったときに苦しい。
 --     「調査に使う」のか「集計に使う」のかで形が変わる
---   - このプロジェクトの order_status_history は、状態遷移だけを構造化された列で持ち、
---     状態値を CHECK 制約で限定する中間案。
+--   - このプロジェクトの order_status_history は、状態遷移だけを普通の列で持ち、
+--     状態値を CHECK 制約（入れてよい値の範囲をDBに決めさせる仕組み）で限定する中間案。
 --     全列の履歴は要らないが、遷移は集計したい、という判断

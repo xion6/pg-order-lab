@@ -4,10 +4,13 @@
  *   node labs/week3-transaction/03-deadlock.ts
  *
  * デッドロックは「AがXを持ってYを待ち、BがYを持ってXを待つ」状態。
+ * 互いに相手が手放すのを待つので、放っておくと永久に止まる。
  * PostgreSQLは deadlock_timeout（このプロジェクトでは1秒）ごとに検出処理を走らせ、
- * 見つけたら片方を強制的に失敗させる（SQLSTATE 40P01）。
+ * 見つけたら片方を強制的に失敗させる（エラーコード 40P01）。
  * つまりDBは自動で復旧するが、失敗した側のトランザクションは巻き戻る。
  * アプリが再試行しなければ、それはそのままユーザーへのエラーになる。
+ *
+ * ここでは inventory の product_id = 1（X）と 2（Y）の2行を使う。
  */
 import { pool, isRetryable, withRetry } from "../../server/db.ts";
 import { openSession, log, section, sleep, resetInventory } from "./lib.ts";

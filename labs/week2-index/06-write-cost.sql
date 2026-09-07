@@ -1,19 +1,23 @@
 -- インデックスを増やすと書き込みがどれだけ遅くなるかを実測する。
 --   ./scripts/psql.sh labs/week2-index/06-write-cost.sql
 --
--- インデックスの議論は「速くなった」で終わりがちだが、代償は必ずある。
---   - INSERT/UPDATE/DELETE のたびに全インデックスを更新する
---   - その更新もWALに書かれる（＝ディスクI/Oとレプリケーション帯域が増える）
---   - HOT更新（インデックスを更新せずに済む最適化）が効かなくなる
+-- インデックスの話は「速くなった」で終わりがちだが、代償は必ずある。
+--   - INSERT/UPDATE/DELETE のたびに、その表の全インデックスも書き換える
+--   - その書き換えもWAL（変更を先に書き留めておくログ。障害復旧と複製の元になる）に
+--     書かれる。つまりディスクへの書き込みも、レプリカへ送る量も増える
+--   - HOT更新が効かなくなる。HOT更新とは、インデックスに入っていない列だけを
+--     更新したときに、インデックスの書き換えを省略できる仕組み。
+--     インデックスが多いほど「入っていない列」が減り、この省略が使えなくなる
 --
 -- ここでは同じ20万行を、インデックス0本の表と5本の表に入れて比べる。
+-- \timing on にしてあるので、各文の所要時間が表示される。それを見比べる。
 
 \timing on
 set statement_timeout = 0;
 
 drop table if exists bench_noidx, bench_idx;
 
--- インデックス無しの表
+-- インデックス無しの表。orders と同じ列構成で空の表を作る
 create table bench_noidx (like orders including defaults);
 
 -- 同じ構造にインデックスを5本
@@ -34,17 +38,17 @@ insert into bench_idx (id, user_id, status, total_cents, ordered_at, updated_at,
 select id, user_id, status, total_cents, ordered_at, updated_at, version
 from orders limit 200000;
 
--- 計測3: UPDATE。インデックス列を更新しない場合（HOT更新が効きうる）
+-- 計測3: UPDATE。インデックスに入っていない列だけを更新する場合（HOT更新が効きうる）
 update bench_noidx set updated_at = now() where id % 10 = 0;
 update bench_idx   set updated_at = now() where id % 10 = 0;
 
--- 計測4: UPDATE。インデックス列を更新する場合（全インデックスの更新が必要）
+-- 計測4: UPDATE。インデックスに入っている列を更新する場合（全インデックスの書き換えが要る）
 update bench_noidx set status = 'shipped' where id % 10 = 1;
 update bench_idx   set status = 'shipped' where id % 10 = 1;
 
 \timing off
 
--- サイズの比較。インデックスはテーブル本体より大きくなることも珍しくない
+-- サイズの比較。インデックスの合計がテーブル本体より大きくなることも珍しくない
 select
   relname as table,
   pg_size_pretty(pg_table_size(relid))    as heap,
@@ -53,7 +57,8 @@ select
 from pg_stat_user_tables
 where relname in ('bench_noidx', 'bench_idx');
 
--- HOT更新がどれだけ効いたか。n_tup_hot_upd が大きいほどインデックス更新を省けている
+-- HOT更新がどれだけ効いたか。n_tup_hot_upd が大きいほどインデックスの書き換えを省けている。
+-- n_dead_tup は、更新で不要になった古い行の数（VACUUM が片付ける）
 select
   relname as table,
   n_tup_upd     as updates,

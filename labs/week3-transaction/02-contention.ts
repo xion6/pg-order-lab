@@ -1,5 +1,5 @@
 /**
- * 同時注文による在庫競合を再現し、3つの実装を比べる。
+ * 同時注文による在庫の競合（同じ行を同時に更新すること）を再現し、4つの実装を比べる。
  *
  *   node labs/week3-transaction/02-contention.ts
  *   CONCURRENCY=50 STOCK=10 node labs/week3-transaction/02-contention.ts
@@ -9,9 +9,12 @@
  *
  * 比べる実装:
  *   naive     読んでから書く。ロックを取らない（よくある実装）
- *   forUpdate select ... for update で行を押さえてから判定する（悲観ロック）
+ *   forUpdate select ... for update で行を押さえてから判定する（悲観ロック。先に押さえる方式）
  *   atomic    1文のUPDATEに条件を埋め込む（ロックを明示しない）
- *   serial    分離レベルをSerializableにして、失敗したら再試行する
+ *   serial    分離レベルを Serializable（1つずつ順に実行したのと同じ結果をDBが保証する、
+ *             いちばん厳しい設定）にして、失敗したら再試行する
+ *
+ * 実行前に予想する: 4つのうち、在庫を売り越す（成功件数が在庫より多くなる）のはどれか。
  */
 import { pool, withRetry, isRetryable } from "../../server/db.ts";
 import { log, section, resetInventory } from "./lib.ts";
@@ -140,7 +143,8 @@ class OutOfStock extends Error {}
 async function measure(name: string, fn: () => Promise<Outcome>): Promise<void> {
   await resetInventory(PRODUCT, STOCK);
   const started = performance.now();
-  // Promise.all で一斉に投げる。プール上限(既定10)がそのまま同時実行数の上限になる
+  // Promise.all で一斉に投げる。接続プール（使い回す接続の束）の上限(既定10)が
+  // そのまま同時実行数の上限になる
   const results = await Promise.all(Array.from({ length: CONCURRENCY }, () => fn()));
   const elapsed = performance.now() - started;
 

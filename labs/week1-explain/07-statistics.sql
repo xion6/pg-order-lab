@@ -1,5 +1,6 @@
--- プランナが見ている統計そのものを見る。
--- これは実行計画ではなくカタログの中身なので、explain ではなく psql で実行する:
+-- DBが実行計画を立てるときに見ている統計そのものを見る。
+-- これは実行計画ではなくカタログ（DBが自分の中身を管理している表）なので、
+-- explain ではなく psql で実行する:
 --
 --   ./scripts/psql.sh labs/week1-explain/07-statistics.sql
 --
@@ -9,10 +10,11 @@
 -- 列の意味:
 --   n_distinct        値の種類数。マイナスの場合は「行数に対する比率」
 --                     （-1 なら全行が異なる値＝一意）
---   most_common_vals  よく出る値のトップN
+--   most_common_vals  よく出る値のトップN（MCV と略す）
 --   most_common_freqs その出現比率。ここに載っている値は正確に推定できる
---   histogram_bounds  MCV以外の値の分布。範囲検索の推定に使う
---   correlation       列の値の順序と、物理的な行の並び順の一致度（-1〜1）。
+--   histogram_bounds  MCV以外の値の分布。値を小さい順に並べて等分した境界のリストで、
+--                     範囲検索の推定に使う
+--   correlation       列の値の順序と、行がディスクに並んでいる順序の一致度（-1〜1）。
 --                     1に近いほどインデックス経由の範囲検索が安く済む。
 --                     このDBでは ordered_at が1に近く、user_id は0に近いはず。
 --                     その差がそのままインデックスの効きの差になる（week2）。
@@ -34,9 +36,9 @@ order by attname;
 --   analyze orders;
 -- 増やすほどANALYZEは重くなるので、効果を測ってから決める。
 
--- ヒストグラムの実物。範囲検索の推定はこの境界値の間を線形補間して計算される。
--- histogram_bounds の型は anyarray で、text[] へは直接キャストできない。
--- 一度 text にしてから text[] に読み直す（anyarray -> text は出力関数経由で通る）。
+-- ヒストグラムの実物。範囲検索の推定は、この境界値の間を等間隔とみなして計算される。
+-- histogram_bounds の型は anyarray（どの型の配列でも入る特殊な型）で、text[] へは
+-- 直接キャストできない。一度 text にしてから text[] に読み直す。
 select
   tablename,
   attname,
@@ -48,7 +50,7 @@ where schemaname = 'public'
 order by tablename, attname;
 
 -- 統計がいつ更新されたか。大量投入の直後にANALYZEしていないと、
--- プランナは「行が0件のテーブル」を前提に計画を立ててしまう
+-- DBは「行が0件のテーブル」を前提に計画を立ててしまう
 select
   relname as table,
   n_live_tup,

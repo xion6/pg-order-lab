@@ -10,13 +10,17 @@
 ./scripts/psql.sh     # ターミナル2（セッションB）
 ```
 
-自分のプロセスIDを控えておくと、ロックを追いやすい。
+自分の接続のプロセスID（DB側で接続ごとに付く番号）を控えておくと、
+誰が誰を待たせているかを追いやすい。
 
 ```sql
 select pg_backend_pid();
 ```
 
 ## 1. 行ロックで待たされる
+
+`for update` は「この行をこれから更新するので、他は待って」というロック。
+`begin` の後にこれを実行すると、`commit` か `rollback` までロックを持ち続ける。
 
 **A**
 ```sql
@@ -39,9 +43,12 @@ pnpm stats locks
 ```
 
 **A** で `commit;` すると、Bのプロンプトが返ってくる。
-`for update` を `for share` に変えると、両方通る（読み取り同士は競合しない）。
+`for update` を `for share`（読むだけの相手は通すロック）に変えると、両方通る。
+読み取り同士は競合しない。
 
 ## 2. デッドロック
+
+互いに相手の持つ行を待って、両方とも進めなくなる状態を作る。
 
 **A**
 ```sql
@@ -65,7 +72,8 @@ update inventory set reserved = reserved + 1 where product_id = 2;  -- 待つ
 update inventory set reserved = reserved + 1 where product_id = 1;  -- ここで詰む
 ```
 
-1秒（`deadlock_timeout`）後に、どちらかが強制終了される。
+1秒（`deadlock_timeout`。DBがデッドロックの検出を始めるまでの待ち時間）後に、
+どちらかが強制終了される。
 
 ```
 ERROR:  deadlock detected
@@ -80,6 +88,9 @@ docker compose logs db | grep -A5 deadlock
 ```
 
 ## 3. 分離レベルを体感する
+
+分離レベルは「他のトランザクションの変更が、自分からどこまで見えるか」の設定。
+`begin isolation level repeatable read` は、開始時点の状態を最後まで見続ける設定。
 
 **A**
 ```sql
@@ -99,7 +110,7 @@ commit;
 select count(*) from orders where status = 'pending';   -- 増えている
 ```
 
-`begin;`（= read committed）でやり直すと、2回目の時点で増えている。
+`begin;`（= read committed。既定の設定）でやり直すと、2回目の時点で増えている。
 
 ## 4. 待ちを諦める
 
@@ -116,7 +127,7 @@ select * from inventory where product_id in (1,2,3) for update skip locked;
 set lock_timeout = '3s';
 ```
 
-`skip locked` は、ジョブキューをDBで作るときの定番。
+`skip locked` は、ジョブキュー（順番に処理する仕事の待ち行列）をDBで作るときの定番。
 複数のワーカーが同じテーブルから取り合っても、互いに待たずに別の行を掴める。
 
 ## 後片付け

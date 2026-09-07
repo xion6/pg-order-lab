@@ -1,24 +1,25 @@
--- 論理削除。入れるのは簡単だが、入れた瞬間に周りの前提が全部変わる。
+-- 論理削除。行を消す代わりに「消した日時」を入れて残しておく方式。
+-- 入れるのは簡単だが、入れた瞬間に周りの前提が全部変わる。
 --   ./scripts/psql.sh labs/week4-design/02-soft-delete.sql
 --
 -- このプロジェクトでは users と products に deleted_at がある。理由は明確で、
--- 過去の注文がそれらを参照しているため、物理削除すると履歴が壊れるから。
+-- 過去の注文がそれらを参照しているため、本当に消す（物理削除）と履歴が壊れるから。
 --
 -- 代償を先に把握する。
 
 \timing on
 
--- 1. 一意制約が効かなくなる
+-- 1. 一意制約（重複禁止のルール）が効かなくなる
 --    「メールアドレスは重複しない」を素直に unique にすると、
 --    退会したユーザーと同じメールで再登録できなくなる。
---    このプロジェクトは部分インデックスで解決している
+--    このプロジェクトは部分インデックス（where 付きのインデックス。week2 の 03）で解決している
 \d users
 
 -- 生きている行だけを対象にした一意制約。deleted_at が入った行は対象外
 select indexdef from pg_indexes where tablename = 'users';
 
 -- 確認: 同じメールでも、削除済みなら何行でも入る。生きている行は1件だけ。
--- 意図的に制約違反を起こすので、DOブロックで受け止める
+-- 意図的に制約違反を起こすので、DOブロック（その場で書く小さなプログラム）で受け止める
 -- （そのまま書くとpsqlがここで止まる。ON_ERROR_STOP=1 のため）
 begin;
 insert into users (email, display_name, deleted_at)
@@ -27,7 +28,7 @@ insert into users (email, display_name) values ('dup@example.test', '現役');
 
 do $$
 begin
-  -- 大文字小文字が違うだけの2人目。lower(email) の式インデックスなので弾かれる
+  -- 大文字小文字が違うだけの2人目。lower(email) に張ったインデックスなので弾かれる
   insert into users (email, display_name) values ('DUP@example.test', '現役2');
   raise notice '入ってしまった → 一意制約が効いていない';
 exception when unique_violation then
@@ -41,9 +42,9 @@ rollback;
 -- 2. 全部のクエリに条件が増える
 --    書き忘れると、削除済みのデータが画面に出る。これはバグとして最後まで残りやすい。
 --    対策の候補:
---      a. ビューを作って、アプリからはビューだけを見る
---      b. 行レベルセキュリティ(RLS)で強制する
---      c. アプリのORM層で必ず付ける
+--      a. ビュー（SQLに名前を付けて表のように使える仕組み）を作って、アプリからはビューだけを見る
+--      b. 行レベルセキュリティ(RLS。行ごとに見せる・見せないをDBが強制する機能)で強制する
+--      c. アプリのORM層（SQLを自動生成する部品）で必ず付ける
 create or replace view active_users as
   select * from users where deleted_at is null;
 

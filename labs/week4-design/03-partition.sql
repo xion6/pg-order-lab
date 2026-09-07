@@ -1,4 +1,5 @@
--- 大量データの分割（パーティショニング）。
+-- 大量データの分割（パーティショニング）。1つの大きな表を、見た目は1つのまま
+-- 裏側で複数の小さな表（パーティション）に分けて持つ仕組み。
 --   ./scripts/psql.sh labs/week4-design/03-partition.sql
 --
 -- 注文100万件では、正直まだ必要ない。必要になるのは次のような状況。
@@ -7,7 +8,8 @@
 --   - VACUUMやインデックス再作成が現実的な時間で終わらない
 --
 -- 逆に、パーティションを入れると失うもの。
---   - 主キーにパーティションキーを含める必要がある（= id 単独の一意性を諦める）
+--   - 主キーに分割の基準となる列（パーティションキー）を含める必要がある
+--     （= id 単独の一意性を諦める）
 --   - 他のテーブルからこのテーブルへの外部キーが張れない（PostgreSQL 17時点）
 --   - パーティションをまたぐクエリは、各パーティションを見に行くので計画が重くなる
 --
@@ -18,7 +20,7 @@ set statement_timeout = 0;
 
 drop table if exists orders_part;
 
--- ordered_at による範囲分割
+-- ordered_at の範囲で分割する表を作る。この時点では入れ物だけで、行はまだ入れられない
 create table orders_part (
   id          bigint      generated always as identity,
   user_id     bigint      not null,
@@ -48,7 +50,7 @@ select user_id, status, total_cents, ordered_at from orders;
 
 analyze orders_part;
 
--- 1. パーティションプルーニング。
+-- 1. パーティションプルーニング（条件から「見なくてよいパーティション」を省くこと）。
 --    7月のデータだけを見るクエリで、他の月を読まないことを確認する。
 --    実行計画に orders_2026_07 だけが出れば効いている
 explain (analyze, buffers, costs off)
@@ -68,7 +70,7 @@ from orders
 where ordered_at >= date '2026-07-01' and ordered_at < date '2026-08-01';
 
 -- 4. 古いデータの切り離し。ここがパーティションの本命。
---    DELETE と違い、dead tuple も VACUUM も発生しない
+--    DELETE と違い、dead tuple（消した跡に残る古い行）も VACUUM も発生しない
 select pg_size_pretty(pg_total_relation_size('orders_2026_05')) as 切り離すサイズ;
 
 alter table orders_part detach partition orders_2026_05;
@@ -79,8 +81,8 @@ drop table orders_2026_05;
 -- explain analyze は実際に実行するので、必ずトランザクションで包んで戻す。
 --
 -- ここで外部キーの設計が効いてくる。
---   order_items / order_status_history … on delete cascade なので勝手に消える
---   payments                            … no action なので、先に消さないと親を消せない
+--   order_items / order_status_history … on delete cascade（親を消すと子も消える）なので勝手に消える
+--   payments                            … no action（子がいると親を消せない）なので、先に消さないと親を消せない
 -- 「1日ぶん消す」だけで複数テーブルにまたがる手順になる。
 -- パーティションなら detach + drop の2文で、しかも dead tuple も出ない。
 begin;
@@ -97,6 +99,7 @@ rollback;
 
 \timing off
 
+-- 残っているパーティションの一覧とサイズ
 select
   child.relname as partition,
   pg_size_pretty(pg_total_relation_size(child.oid)) as size,

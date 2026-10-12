@@ -23,7 +23,7 @@ create index if not exists idx_orders_user_ordered_at
 -- create index if not exists idx_orders_user_at_covering
 --   on orders (user_id, ordered_at desc) include (total_cents, status);
 
--- [03] 未処理注文の督促バッチ用。全体の5%しか入らない
+-- [03] 未処理注文の督促バッチ用。全体の約10%しか入らない
 create index if not exists idx_orders_pending_old
   on orders (ordered_at)
   where status = 'pending';

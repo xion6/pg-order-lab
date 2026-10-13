@@ -113,6 +113,7 @@ scripts/           計測とデータ投入のツール
 labs/week1-explain      実行計画
 labs/week2-index        インデックス
 labs/week3-transaction  トランザクションとロック（同時実行を実際に起こす）
+labs/week4-0-modeling   正規化（週4の準備）
 labs/week4-design       テーブル設計
 labs/week5-cache        キャッシュ            ← 骨組みのみ。中身は自分で作る
 labs/week6-async        非同期処理            ← 同上
@@ -123,7 +124,7 @@ docs/decisions/    設計判断の記録（ADR）
 docs/results/      計測結果の置き場
 ```
 
-週1〜4は完成品で、そのまま流せる。週5〜8は計画とチェックリストだけを置いてあり、
+週1〜4（週4の準備を含む）は完成品で、そのまま流せる。週5〜8は計画とチェックリストだけを置いてあり、
 実装が学習の本体になる。詳細は [docs/curriculum.md](docs/curriculum.md)。
 
 週5以降で使う追加コンテナは、既定では起動しない。

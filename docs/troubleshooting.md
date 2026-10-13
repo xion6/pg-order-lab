@@ -80,7 +80,7 @@ pnpm db:reset              # down -v → up → migrate → seed。約2分
 ./scripts/psql.sh labs/week2-index/indexes-drop.sql
 
 # ラボが作る一時テーブル（lab_ で始まる）とパーティション
-./scripts/psql.sh -c "drop table if exists lab_bloat, lab_payments, lab_products_large, lab_deferred"
+./scripts/psql.sh -c "drop table if exists lab_bloat, lab_payments, lab_products_large, lab_deferred, lab_flat_orders"
 ./scripts/psql.sh -c "drop table if exists orders_part cascade"
 ./scripts/psql.sh -c "drop table if exists bench_noidx, bench_idx"
 

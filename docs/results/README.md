@@ -15,6 +15,7 @@
 
 - [クエリとインデックスの実測](performance.md)
 - [長時間トランザクションの実測](long-transaction.md)
+- [正規化と非正規化の実測](week4-0-modeling.md)（週4の準備を流し終えてから読む）
 - [ADR-0003: 在庫は悲観ロック、注文の取消は楽観ロック](../decisions/0003-locking.md)
 - [ADR-0004: バックアップは論理バックアップから始める](../decisions/0004-backup.md)
 

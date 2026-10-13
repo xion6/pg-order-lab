@@ -11,6 +11,7 @@
 
 -- 1. 一度も使われていないインデックス。主キーと一意制約は除外する
 --    （これらは検索に使われなくても、重複を防ぐという正しさのために必要）
+\echo '== 1. 一度も使われていないインデックス =='
 select
   s.relname          as table,
   s.indexrelname     as index,
@@ -27,6 +28,7 @@ order by pg_relation_size(s.indexrelid) desc;
 -- 2. 重複しているインデックス。
 --    (a) があり (a, b) もあるなら、(a, b) の先頭部分が (a) の代わりになるので、
 --    (a) は消せることが多い。ここでは列の並びの前方一致で候補を出す
+\echo '== 2. 重複しているインデックス =='
 select
   a.indrelid::regclass as table,
   ai.relname           as redundant_index,
@@ -44,6 +46,7 @@ where not a.indisprimary
   and ai.relnamespace = 'public'::regnamespace;
 
 -- 3. インデックスの費用対効果。scans が少ないのにサイズが大きいものが候補
+\echo '== 3. インデックスの費用対効果 =='
 select
   s.relname      as table,
   s.indexrelname as index,
@@ -56,6 +59,7 @@ limit 20;
 
 -- 4. テーブル側から見た「インデックスが足りていない」兆候。
 --    行数が多いのに seq_scan（全件読みの回数）が多いテーブルは、検索条件に合うインデックスが無い
+\echo '== 4. テーブル側から見た「インデックスが足りていない」兆候 =='
 select
   relname   as table,
   n_live_tup,

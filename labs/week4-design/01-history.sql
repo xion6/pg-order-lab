@@ -21,6 +21,7 @@
 -- ここでは B を試して、A との差を見る。
 
 -- 変更前後の行をまるごと残す形にする。列を足したときに履歴側の修正が要らない
+\echo '== 準備: 履歴の表 order_audit とトリガを作る =='
 create table if not exists order_audit (
   id         bigint      generated always as identity primary key,
   order_id   bigint      not null,
@@ -68,6 +69,7 @@ create trigger trg_orders_audit
   for each row execute function log_order_change();
 
 -- 試す
+\echo '== 試す: paid の注文1件を shipped にして、履歴を見る =='
 begin;
 select set_config('app.user_id', 'staff-42', true);
 
@@ -82,13 +84,18 @@ order by id desc limit 5;
 commit;
 
 -- コスト測定: トリガの有無で更新がどれだけ遅くなるか。\timing の表示時間を見比べる
+\echo '== コスト測定: 2万行を更新する =='
 \timing on
+\echo '-- トリガあり'
 update orders set updated_at = now() where id between 1 and 20000;
+\echo '-- トリガを外す'
 drop trigger trg_orders_audit on orders;
+\echo '-- トリガなし'
 update orders set updated_at = now() where id between 20001 and 40000;
 \timing off
 
 -- 後片付け（この実験を残したいなら db/migrations/ に移すこと）
+\echo '== 後片付け =='
 drop table order_audit;
 drop function log_order_change();
 

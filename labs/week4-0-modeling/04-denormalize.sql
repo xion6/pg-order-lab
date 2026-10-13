@@ -17,9 +17,11 @@ set statement_timeout = 0;
 -- ---------------------------------------------------------------------------
 -- 1. ユーザーの注文履歴20件（利用者が見る画面1つ分）
 -- ---------------------------------------------------------------------------
+\echo '== 1. ユーザーの注文履歴20件（利用者が見る画面1つ分） =='
 -- user_id = 42 は、week2と同じく注文の多いユーザー。
 
 -- 1-a. total_cents を読む
+\echo '-- 1-a. total_cents を読む'
 explain (analyze, buffers, costs off)
 select id, ordered_at, status, total_cents
 from orders
@@ -28,6 +30,7 @@ order by ordered_at desc
 limit 20;
 
 -- 1-b. total_cents を使わず、表示する20件ぶんだけ明細から毎回集計する
+\echo '-- 1-b. total_cents を使わず、明細から毎回集計する'
 explain (analyze, buffers, costs off)
 select o.id, o.ordered_at, o.status,
        (select sum(i.quantity::bigint * i.unit_price_cents)
@@ -41,9 +44,11 @@ limit 20;
 -- ---------------------------------------------------------------------------
 -- 2. 金額の大きい注文20件（管理画面の売上確認、など）
 -- ---------------------------------------------------------------------------
+\echo '== 2. 金額の大きい注文20件（管理画面の売上確認、など） =='
 -- 金額で並べるには、全注文の金額が先に分かっていないといけない
 
 -- 2-a. total_cents で並べる
+\echo '-- 2-a. total_cents で並べる'
 explain (analyze, buffers, costs off)
 select id, user_id, total_cents
 from orders
@@ -51,6 +56,7 @@ order by total_cents desc
 limit 20;
 
 -- 2-b. 明細から全注文の金額を集計してから並べる
+\echo '-- 2-b. 明細から全注文の金額を集計してから並べる'
 explain (analyze, buffers, costs off)
 select order_id, sum(quantity::bigint * unit_price_cents) as total
 from order_items
@@ -61,6 +67,7 @@ limit 20;
 -- ---------------------------------------------------------------------------
 -- 3. 払うもの：ずれていないかを確かめるコスト
 -- ---------------------------------------------------------------------------
+\echo '== 3. 払うもの：ずれていないかを確かめるコスト =='
 -- 全注文について、total_cents と明細の合計を突き合わせ、合わない注文を数える。
 -- 重複させた値を持つなら、このような検査を定期的に流すことになる。
 -- left join にしているのは、明細が1行も無い注文も検査に含めるため
@@ -78,9 +85,11 @@ where o.total_cents <> coalesce(i.total, 0);
 -- ---------------------------------------------------------------------------
 -- 4. 明細を1行足して、total_cents を直し忘れる
 -- ---------------------------------------------------------------------------
+\echo '== 4. 明細を1行足して、total_cents を直し忘れる =='
 -- 「注文に明細を後から足す機能」を作ったが、合計を更新するコードを書き忘れた、という想定。
 -- 足すのは注文1に、まだその注文に入っていない商品を1個。単価は今の商品価格を写す。
 -- 最後に戻すので、元の表は変わらない
+\echo '-- 注文1に明細を1行足す'
 begin;
 insert into order_items (order_id, line_no, product_id, quantity, unit_price_cents)
 select 1,
@@ -94,6 +103,7 @@ order by p.id
 limit 1;
 
 -- 注文1の total_cents と、明細から計算した合計を並べる
+\echo '-- 注文1の total_cents と明細の合計'
 select o.id as order_id,
        o.total_cents,
        (select sum(i.quantity::bigint * i.unit_price_cents)

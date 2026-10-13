@@ -11,6 +11,7 @@
 -- payments と order_status_history は入れない。どちらも注文1件に対して複数行あるので、
 -- 明細と同じ表に入れると「明細の数 × 支払いの数」のように行が掛け算で増え、別の話になる。
 
+\echo '== 準備: 4表を結合して lab_flat_orders を作る =='
 \timing on
 -- 200万行をまとめて作るので、1文で数秒かかる
 set statement_timeout = 0;
@@ -50,6 +51,7 @@ analyze lab_flat_orders;
 -- ---------------------------------------------------------------------------
 -- 1. 注文1件が、1枚の表でどう見えるか
 -- ---------------------------------------------------------------------------
+\echo '== 1. 注文1件が、1枚の表でどう見えるか =='
 -- 明細が3行ある注文を1つ選んで並べる
 select order_id, line_no, user_email, product_name, unit_price_cents, quantity
 from lab_flat_orders
@@ -63,6 +65,7 @@ order by line_no;
 -- ---------------------------------------------------------------------------
 -- 2. 大きさを比べる
 -- ---------------------------------------------------------------------------
+\echo '== 2. 大きさを比べる =='
 -- pg_table_size はテーブル本体の大きさで、インデックスを含めない。
 -- week2で足したインデックスの有無で比較が変わらないように、本体だけで比べる
 with t(name) as (values ('users'), ('products'), ('orders'), ('order_items'))
@@ -76,13 +79,16 @@ select 'lab_flat_orders', pg_size_pretty(pg_table_size('lab_flat_orders'));
 -- ---------------------------------------------------------------------------
 -- 3. 同じ値が何回書き写されているか
 -- ---------------------------------------------------------------------------
+\echo '== 3. 同じ値が何回書き写されているか =='
 -- 分けた表では、商品名は products に、メールアドレスは users に1回ずつ書かれている
+\echo '-- 商品名'
 select product_id, product_name, count(*) as "書かれている回数"
 from lab_flat_orders
 group by product_id, product_name
 order by count(*) desc
 limit 3;
 
+\echo '-- メールアドレス'
 select user_id, user_email, count(*) as "書かれている回数"
 from lab_flat_orders
 group by user_id, user_email

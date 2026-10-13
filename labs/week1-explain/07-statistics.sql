@@ -20,6 +20,7 @@
 --                     その差がそのままインデックスの効きの差になる（week2）。
 \pset format aligned
 
+\echo '== orders の列ごとの統計 =='
 select
   attname                            as column,
   n_distinct,
@@ -39,6 +40,7 @@ order by attname;
 -- ヒストグラムの実物。範囲検索の推定は、この境界値の間を等間隔とみなして計算される。
 -- histogram_bounds の型は anyarray（どの型の配列でも入る特殊な型）で、text[] へは
 -- 直接キャストできない。一度 text にしてから text[] に読み直す。
+\echo '== ヒストグラムの境界値の数 =='
 select
   tablename,
   attname,
@@ -51,6 +53,7 @@ order by tablename, attname;
 
 -- 統計がいつ更新されたか。大量投入の直後にANALYZEしていないと、
 -- DBは「行が0件のテーブル」を前提に計画を立ててしまう
+\echo '== 統計がいつ更新されたか =='
 select
   relname as table,
   n_live_tup,

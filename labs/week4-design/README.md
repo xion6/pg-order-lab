@@ -47,6 +47,7 @@ pnpm stats tables
 ## 実行の前に
 
 - SQLは `./scripts/psql.sh <ファイル>` で1本ずつ流す
+- 出力には `== 1. NULLの三値論理 ==` のような見出しが出る。SQLファイルの節の名前なので、「見る」に挙げた表はその見出しの下を探す。`準備` と `後片付け` の下は結果ではない
 - 01は `orders` を実際に書き換えて確定する。`paid` の注文1件を `shipped` にし、`id` が1〜40000の注文の `updated_at` を今の時刻にする
 - 作業用に作るもの（`order_audit` とトリガ、`active_users`、`orders_part`、`lab_deferred`、`orders_total_reasonable` 制約）は、各SQLの最後に削除する
 - `NOTICE: ... does not exist, skipping` は、片付ける物が最初から無かったという意味で、エラーではない

@@ -15,6 +15,7 @@
 --
 -- 「速くなるから入れる」ではなく、「捨てやすくするために入れる」と考えるとよい。
 
+\echo '== 準備: orders を月ごとに分けた orders_part を作る =='
 \timing on
 set statement_timeout = 0;
 
@@ -53,6 +54,7 @@ analyze orders_part;
 -- 1. パーティションプルーニング（条件から「見なくてよいパーティション」を省くこと）。
 --    7月のデータだけを見るクエリで、他の月を読まないことを確認する。
 --    実行計画に orders_2026_07 だけが出れば効いている
+\echo '== 1. 7月だけを集計する（分けた表 orders_part） =='
 explain (analyze, buffers, costs off)
 select count(*), sum(total_cents)
 from orders_part
@@ -60,10 +62,12 @@ where ordered_at >= date '2026-07-01' and ordered_at < date '2026-08-01';
 
 -- 2. パーティションキーを条件に入れないと、全パーティションを読む。
 --    分割したのに全部読んでいるなら、意味が無いどころか遅くなっている
+\echo '== 2. user_id だけで絞る（分けた表 orders_part） =='
 explain (analyze, buffers, costs off)
 select count(*) from orders_part where user_id = 42;
 
 -- 3. 分割していないテーブルと比べる
+\echo '== 3. 7月だけを集計する（分けていない表 orders） =='
 explain (analyze, buffers, costs off)
 select count(*), sum(total_cents)
 from orders
@@ -71,8 +75,11 @@ where ordered_at >= date '2026-07-01' and ordered_at < date '2026-08-01';
 
 -- 4. 古いデータの切り離し。ここがパーティションの本命。
 --    DELETE と違い、dead tuple（消した跡に残る古い行）も VACUUM も発生しない
+\echo '== 4. 古いデータの切り離し（5月のパーティション） =='
+\echo '-- 切り離す前のサイズ'
 select pg_size_pretty(pg_total_relation_size('orders_2026_05')) as 切り離すサイズ;
 
+\echo '-- 切り離して捨てる'
 alter table orders_part detach partition orders_2026_05;
 -- 切り離した後は普通のテーブル。アーカイブ用にダンプして落とす、などができる
 drop table orders_2026_05;
@@ -86,12 +93,14 @@ drop table orders_2026_05;
 -- 「1日ぶん消す」だけで複数テーブルにまたがる手順になる。
 -- パーティションなら detach + drop の2文で、しかも dead tuple も出ない。
 begin;
+\echo '-- 比べる: 1日分を DELETE で消す（payments）'
 explain (analyze, costs off)
 delete from payments p
 using orders o
 where p.order_id = o.id
   and o.ordered_at >= date '2026-06-01' and o.ordered_at < date '2026-06-02';
 
+\echo '-- 比べる: 1日分を DELETE で消す（orders）'
 explain (analyze, costs off)
 delete from orders
 where ordered_at >= date '2026-06-01' and ordered_at < date '2026-06-02';
@@ -100,6 +109,7 @@ rollback;
 \timing off
 
 -- 残っているパーティションの一覧とサイズ
+\echo '== 残っているパーティションの一覧 =='
 select
   child.relname as partition,
   pg_size_pretty(pg_total_relation_size(child.oid)) as size,
@@ -110,6 +120,7 @@ join pg_class child  on child.oid  = inhrelid
 where parent.relname = 'orders_part'
 order by child.relname;
 
+\echo '== 後片付け =='
 drop table orders_part;
 
 -- 判断のポイント:

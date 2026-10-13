@@ -13,14 +13,17 @@
 --    「メールアドレスは重複しない」を素直に unique にすると、
 --    退会したユーザーと同じメールで再登録できなくなる。
 --    このプロジェクトは部分インデックス（where 付きのインデックス。week2 の 03）で解決している
+\echo '== 1. 一意制約（重複禁止のルール）が効かなくなる =='
 \d users
 
 -- 生きている行だけを対象にした一意制約。deleted_at が入った行は対象外
+\echo '-- users のインデックス定義'
 select indexdef from pg_indexes where tablename = 'users';
 
 -- 確認: 同じメールでも、削除済みなら何行でも入る。生きている行は1件だけ。
 -- 意図的に制約違反を起こすので、DOブロック（その場で書く小さなプログラム）で受け止める
 -- （そのまま書くとpsqlがここで止まる。ON_ERROR_STOP=1 のため）
+\echo '-- 同じメールアドレスで登録してみる'
 begin;
 insert into users (email, display_name, deleted_at)
 values ('dup@example.test', '退会1', now()), ('dup@example.test', '退会2', now());
@@ -45,6 +48,7 @@ rollback;
 --      a. ビュー（SQLに名前を付けて表のように使える仕組み）を作って、アプリからはビューだけを見る
 --      b. 行レベルセキュリティ(RLS。行ごとに見せる・見せないをDBが強制する機能)で強制する
 --      c. アプリのORM層（SQLを自動生成する部品）で必ず付ける
+\echo '== 2. 全部のクエリに条件が増える =='
 create or replace view active_users as
   select * from users where deleted_at is null;
 
@@ -52,6 +56,7 @@ create or replace view active_users as
 --    orders.user_id は users(id) を参照するが、その users が論理削除されていても
 --    外部キーは何も言わない。「消えたことになっている行を参照している注文」が普通に作れる。
 --    整合性は「アプリが気をつける」ことでしか守れない。この穴を認識しておく
+\echo '== 3. 外部キーが「削除済みの行」を指せてしまう =='
 select count(*) as 退会ユーザーの注文数
 from orders o join users u on u.id = o.user_id
 where u.deleted_at is not null;
@@ -67,6 +72,7 @@ where u.deleted_at is not null;
 --      - 一定期間後に物理削除する（参照している注文をどうするかも決める）
 --      - 個人情報の列だけ匿名化して、行は残す（下の例）
 --      - 参照側に必要な情報をコピーしておき、元は消せるようにする
+\echo '== 5. いつ本当に消すのか（匿名化の例） =='
 begin;
 -- 匿名化の例: 統計に必要な情報は残し、個人を特定できる列だけ潰す
 update users
@@ -79,6 +85,7 @@ rollback;
 
 \timing off
 
+\echo '== 後片付け =='
 drop view active_users;
 
 -- まとめ:

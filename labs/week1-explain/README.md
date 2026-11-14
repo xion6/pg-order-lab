@@ -37,7 +37,7 @@ week1は、性能のためのインデックスを足す前の状態で進める
 1. 「予想する」を読み、予想を1行メモする（「分からない」でもよい）
 2. コマンドを実行する
 3. 「見る」に挙げた出力の行を探し、予想と比べる
-4. 「説明できれば次へ」に自分の言葉で答える。詰まったらSQLファイル冒頭のコメントを読む
+4. 「説明できれば次へ」に自分の言葉で答える。詰まったら [実行した後に読む説明](after-run.md) を読む（7はpsqlで流すファイルなので、説明はSQLファイルの中のコメントにある）
 
 このREADMEには実行結果を書いていない。先に答えを読むと予想の意味がなくなるため。
 分からない語が出たら [用語集](../../docs/glossary.md) を引く。
@@ -60,7 +60,7 @@ week1は、性能のためのインデックスを足す前の状態で進める
 | `actual=` | 実際に流れた行数 |
 | `x` の数字 | 推定と実際の差の倍率。`!!` は10倍以上ずれた印 |
 | 右端の `ms` | そのノードと、その下のノードを合わせた時間 |
-| `- Buffers: hit= read=` | 読んだブロック数。`hit` はメモリから、`read` はディスクから |
+| `- Buffers: hit= read=` | 読んだブロック数。`hit` は共有バッファ（PostgreSQLのメモリ）にあった数、`read` は無かったのでOSに頼んで読んだ数（ディスクからとは限らない） |
 | `- Rows Removed by Filter:` | 読んだあとで、条件に合わず捨てた行数 |
 
 計画の下に出る `execution:` が実行時間。ずれが大きいノードは、末尾の「気になる点」にも出る。
@@ -78,20 +78,32 @@ psqlで直接打つときは自分で `begin; ... rollback;` で包む。
 
 ## 1. 全件走査：01-seq-scan.sql
 
+`status` が `cancelled` の注文を数え、金額を合計するクエリ。
+DBがテーブルを頭から全部読む読み方（Seq Scan）で、どれだけ読み、どれだけ捨てたかを数える。
+
 予想する:
 
-- 何行返ってくるか。`orders` 全体の何%か
-- 何ブロック読むか（テーブルの大きさは `./scripts/psql.sh -c "\dt+ orders"` で見られる）
+- `cancelled` の注文は何件か。`orders` 全体の何%か
+- 何ブロック読むか。テーブルの大きさは `./scripts/psql.sh -c "\dt+ orders"` で見られる。8kBで割ると、だいたいのブロック数になる
 
 ```bash
 pnpm explain labs/week1-explain/01-seq-scan.sql
 ```
 
-同じコマンドを、もう1回流す。
+見る（予想と同じ順）:
 
-見る: `Rows Removed by Filter` と、`Buffers` の `hit` と `read`。`read` を1回目と2回目で比べる。
+- 件数: `Seq Scan on orders` の行の `actual=`
+- 全体の何%か: その下の `Rows Removed by Filter`（読んでから捨てた行数）。`actual=` と足すと、読んだ行の合計になる
+- ブロック数: `Seq Scan on orders` の下の `Buffers` の `hit` と `read` を足した数
 
-説明できれば次へ: 2回目で速さが変わったなら、インデックスとキャッシュのどちらの効果か。
+同じコマンドを、何も変えずにもう1回流す。
+
+見る: 1回目と2回目の `read` と `execution:`。
+
+説明できれば次へ:
+
+- DBがこのクエリを Seq Scan で処理したのはなぜか
+- 2回目で速さが変わったなら、インデックスとキャッシュのどちらの効果か。week2では、インデックスを足す前と後で速さを比べる。そのときにこの区別が要る
 
 ## 2. 主キーで1行取る：02-index-scan.sql
 
@@ -126,6 +138,7 @@ pnpm explain labs/week1-explain/03-join-nested-loop.sql --text
 `--text` を付けるのは、繰り返した回数 `loops` を見るため（既定の表示には出ない）。
 
 見る: 内側のノードの `loops=` と、外側のノードの `rows=`。
+`--text` の表示では、`rows` と `actual time` は1回あたりの値。`loops` を掛けると合計になる。
 
 説明できれば次へ: 外側の行数の推定が大きく外れたら、Nested Loop は何が困るか。
 
@@ -177,7 +190,17 @@ pnpm explain labs/week1-explain/05-sort-aggregate.sql --pre "set work_mem = '256
 ```
 
 見る: `- Sort:` の行（並べ替えの方法と使ったメモリ）、集約のノード名（`HashAggregate` か `GroupAggregate` か）、`execution:`。
-方法の名前の意味は、SQLファイル冒頭のコメントにある。
+
+集約のノード名は、既定の表示では `Aggregate` としか出ない。
+`HashAggregate` か `GroupAggregate` かを見るときは、同じコマンドに `--text` を付けて流す（並べ替えの方法は `Sort Method:` の行に出る）。
+
+名前の意味:
+
+- `quicksort`: 全部をメモリの中で並べ替えた
+- `top-N heapsort`: `limit` の件数ぶんだけ覚えておけばよいので、上位N件だけをメモリに持って並べ替えた
+- `external merge`: メモリに収まらず、一時ファイルに書き出しながら並べ替えた
+- `HashAggregate`: グループごとの途中結果を、メモリ上の表に持ってまとめる
+- `GroupAggregate`: 先に並べ替えてから、同じ値が続くあいだをまとめる
 
 説明できれば次へ: 遅いからといって `work_mem` を大きくすると、何が困るか。同時に何本も実行される場合を考える。
 

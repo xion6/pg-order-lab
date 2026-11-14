@@ -44,7 +44,7 @@ pnpm db:up
 1. 「予想する」を読み、予想を1行メモする（「分からない」でもよい）
 2. コマンドを実行する
 3. 「見る」に挙げた出力の行を探し、予想と比べる
-4. 「説明できれば次へ」に自分の言葉で答える。詰まったらSQLファイル冒頭のコメントを読む
+4. 「説明できれば次へ」に自分の言葉で答える。詰まったら [実行した後に読む説明](after-run.md) を読む（4〜8はpsqlで流すファイルなので、説明はSQLファイルの中のコメントにある）
 
 psqlで流す4〜8は、出力に `== ケース0: user_id = 42（基準） ==` のような見出しが出る。
 「見る」に挙げた表や実行計画は、その見出しの下を探す。`準備` と `後片付け` の下は結果ではない。
@@ -126,12 +126,33 @@ pnpm bench   labs/week2-index/02-covering.sql --label after:02-covering
 
 説明できれば次へ: 1のインデックスとカバリングのどちらを残すか。
 サイズ（`./scripts/psql.sh -c "\di+ idx_orders_*"`）と計画を見て決める。
-`Heap Fetches` を増減させる追加の実験は、SQLファイル冒頭のコメントにある。
+
+余裕があれば、カバリングを足した状態で、行の更新と `vacuum` が `Heap Fetches` を変えるかを試す。
+
+予想する: 1行目の更新の後と、3行目の `vacuum` の後で、`Heap Fetches` はそれぞれどうなるか。
+
+```bash
+./scripts/psql.sh -c "update orders set updated_at = now() where user_id = 42"
+pnpm explain labs/week2-index/02-covering.sql --text
+./scripts/psql.sh -c "vacuum orders"
+pnpm explain labs/week2-index/02-covering.sql --text
+```
+
+1行目は `user_id = 42` の注文の `updated_at` を書き換える（取り消さない）。
+
+見る: 2本の `Heap Fetches`。
 
 ## 3. 部分インデックス：03-partial.sql
 
 部分インデックスは、`where` を付けて、条件に合う行だけを入れたインデックス。
 題材は、未決済（`pending`）のまま1日以上たった注文を拾う督促バッチ。
+`indexes-add.sql` が作る部分インデックスは、次の形。
+
+```sql
+create index idx_orders_pending_old
+  on orders (ordered_at)
+  where status = 'pending';
+```
 
 予想する:
 
@@ -153,7 +174,7 @@ pnpm bench   labs/week2-index/03-partial.sql --label after:03-partial
 見る: `Rows Removed by Filter`、`- Filter:` の行があるか、`Buffers`。
 
 説明できれば次へ: 全行に張るインデックスと比べた、部分インデックスの得と損。
-どんな書き方のクエリだと使われなくなるかは、SQLファイル冒頭の「注意」を読む。
+どんな書き方のクエリだと使われなくなるかは、[実行した後に読む説明](after-run.md#3-部分インデックス) にある。
 
 ## 4. あるのに使われないインデックス：04-not-used.sql
 

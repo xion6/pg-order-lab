@@ -1,14 +1,16 @@
 /**
  * 同じクエリを複数回流して、実行時間の分布を出す。
  *
- *   pnpm bench labs/week2-index/01-order-search.sql
+ *   pnpm bench labs/week2-index/01-user-orders.sql
  *   pnpm bench <file> --runs 20 --warmup 3
  *   pnpm bench <file> --pre "set enable_indexscan = off"
  *   pnpm bench <file> --label before   # docs/results/bench.csv に追記して前後比較する
  *
- * 1回だけ測って速い/遅いを判断しない。1回目はディスクから読むぶん遅く、
- * 2回目以降は共有バッファに載って速くなる。どちらも本番で起きる状態なので、
- * 「温まった状態の中央値」と「1回目」の両方を見る。
+ * 1回だけ測って速い/遅いを判断しない。1回目は、読むブロックがメモリに無ければディスクから読むぶん遅く、
+ * 2回目以降は共有バッファかOSのキャッシュに載って速くなる。
+ * 共有バッファの4分の1より大きいテーブルの Seq Scan は、共有バッファの一部だけを使い回すので、
+ * 読んだブロックは共有バッファにほとんど残らない。その場合に効くのはOSのキャッシュ。
+ * どちらも本番で起きる状態なので、「温まった状態の中央値」と「1回目」の両方を見る。
  */
 import { readFile, appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
